@@ -12,7 +12,29 @@ Engine-agnostic by design:
 - `shaders/lib` - the shader maths as pure GLSL functions; `shaders/vulkan` and `shaders/godot` are per-engine entries.
 - `backends/` - one per engine (Diligent first; Godot next).
 
+- `cpp/port` - for now, the C++ form of the game port's weather logic (the sound mix, the weather state's sync
+  encoding, the buffeting's stick nudge), as Battlefield 1943 Reborn uses it; the layout plan's step 5 ports it to the
+  Rust core and removes it.
+
 First used in Battlefield 1943 Reborn and Project Beachhead. Being set up: see the layout plan for the steps.
+
+## Building
+
+Rust (rustup's stable toolchain) for the core: `cargo test` and `cargo clippy --all-targets` in this folder.
+
+C and C++ programs built with CMake take this folder with `add_subdirectory` and link `weathersphere::ffi` (the core's C
+interface: `crates/weathersphere-ffi/include/weathersphere.h`; CMake runs `cargo build --release --locked` for it, its
+target folder under the build folder) and, for now, `weathersphere::port` (`cpp/port`, included as `"port/<name>.h"`).
+The build machine needs cargo; nothing else is downloaded but the crates.io dependencies cargo fetches. See
+`CMakeLists.txt` for the C runtime (Windows), cross targets and the system libraries; as the top-level project it also
+builds and runs a small C program over the C interface (`ctest`).
+
+## Where it is used
+
+- Battlefield 1943 Reborn takes this repository as a git submodule at `bf/third_party/weathersphere`. Until
+  WeatherSphere's own GitHub repository exists (the author's say), that submodule's URL is this local folder
+  (`E:/Projects/WeatherSphere`): it works on this machine only, and nothing is pushed anywhere.
+- Project Beachhead will take `weathersphere-core` as a cargo path dependency (a git one once the repository is public).
 
 ## Licence
 
