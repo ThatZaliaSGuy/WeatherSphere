@@ -14,4 +14,14 @@ Engine-agnostic by design:
 
 First used in Battlefield 1943 Reborn and Project Beachhead. Being set up: see the layout plan for the steps.
 
-Licence: MIT, see [LICENSE](LICENSE).
+## Licence
+
+Licensed under either of
+
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+
+at your option. Keep the [NOTICE](NOTICE) file with any copy.
+
+Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in WeatherSphere, as
+defined in the Apache-2.0 licence, shall be dual licensed as above, without any additional terms or conditions.
