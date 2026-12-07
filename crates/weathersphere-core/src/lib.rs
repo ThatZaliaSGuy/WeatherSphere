@@ -10,6 +10,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod blocks;
+
 /// The core's version (the crate's, from Cargo.toml).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

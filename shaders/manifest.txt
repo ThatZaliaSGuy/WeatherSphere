@@ -1,8 +1,9 @@
 # WeatherSphere's GLSL as BF1943's NativeXRenderer composes it (layout plan, step 3).
 # <namespace> <constant> <files...>: a constant is its files one after another (cmake/embed_glsl.cmake).
 # The namespaces are the C++ files the constants were raw strings in before (sky.cpp, storm.h, ...).
+# vulkan/blocks/ is generated from spec/blocks/ (tools/ws_spec.py): the constant blocks.
 sky kVS vulkan/sky/vs.glsl
-sky kCommonBlock vulkan/sky/common_block.glsl
+sky kCommonBlock vulkan/version.glsl vulkan/blocks/sky_constants.glsl vulkan/sky/common_block.glsl
 sky kCommonNoise lib/sky/common_noise.glsl
 sky kCommonRest lib/sky/common_rest.glsl
 sky kCloudBindings vulkan/sky/cloud_bindings.glsl
@@ -32,7 +33,7 @@ sky kLensPS vulkan/sky/lens_ps.head.glsl lib/sky/lens.glsl vulkan/sky/lens_ps.gl
 sky kWetPS vulkan/sky/wet_ps.head.glsl lib/sky/wet.glsl vulkan/sky/wet_ps.glsl
 storm kGlsl lib/sky/storm.glsl
 sun_rays kVS vulkan/sun_rays/vs.glsl
-sun_rays kConstants vulkan/sun_rays/constants.glsl
+sun_rays kConstants vulkan/version.glsl vulkan/blocks/sun_rays_constants.glsl vulkan/sun_rays/constants.glsl
 sun_rays kMaskPS vulkan/sun_rays/mask_ps.glsl
 sun_rays kSmearPS vulkan/sun_rays/smear_ps.glsl
 sun_rays kCompositePS vulkan/sun_rays/composite_ps.glsl
@@ -71,7 +72,7 @@ ground_fog kJacobiCS vulkan/ground_fog/jacobi_cs.glsl
 ground_fog kProjectCS vulkan/ground_fog/project_cs.head.glsl lib/ground_fog/project.glsl vulkan/ground_fog/project_cs.glsl
 ground_fog kCarryCS vulkan/ground_fog/carry_cs.glsl
 ground_fog kMarkCS vulkan/ground_fog/mark_cs.glsl
-cloud_mass kCommon vulkan/cloud_mass/common.glsl
+cloud_mass kCommon vulkan/version.glsl vulkan/blocks/cloud_mass_constants.glsl vulkan/cloud_mass/common.glsl
 cloud_mass kClearCS vulkan/cloud_mass/clear_cs.glsl
 cloud_mass kMoveCS vulkan/cloud_mass/move_cs.head.glsl lib/cloud_mass/move.glsl vulkan/cloud_mass/move_cs.glsl
 cloud_mass kResolveCS vulkan/cloud_mass/resolve_cs.glsl

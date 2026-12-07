@@ -8,7 +8,8 @@ Engine-agnostic by design:
 - `crates/weathersphere-core` - the shared core in Rust (std and serde only): weather state and presets, storm, wind,
   rain and snow maths, sky tables, lightning, noise, sync encoding, the sound mix.
 - `crates/weathersphere-ffi` - a C interface over the core, for C and C++ engines.
-- `spec/` - the constants, settings and presets, defined once; generated into each language and shader.
+- `spec/` - the constants, settings and presets, defined once; generated into each language and shader (for now the
+  renderer's constant blocks: see "Constant blocks" below).
 - `shaders/lib` - the shader maths as GLSL functions; `shaders/vulkan` (and later `shaders/godot`) the per-engine
   entries. See "Shaders" below.
 - `backends/` - one per engine (Diligent first; Godot next).
@@ -35,10 +36,10 @@ builds and runs a small C program over the C interface (`ctest`).
 `shaders/` holds the GLSL of Battlefield 1943 Reborn's renderer (Vulkan GLSL 4.50, compiled at run time with
 glslang), moved out of its C++ raw strings (layout plan, step 3):
 
-- `shaders/lib/<pass>/` - functions only: no bindings, no inputs or outputs, no `main`, no `gl_` built-ins. For now they
-  still read the renderer's constant block (`SkyConstants`) and the textures its entries bind, by name; step 4 of the
-  plan describes the block in `spec/`.
-- `shaders/vulkan/<pass>/` - the entries: the constant block, the bindings, inputs and outputs, `main`.
+- `shaders/lib/<pass>/` - functions only: no bindings, no inputs or outputs, no `main`, no `gl_` built-ins. They still
+  read the renderer's constant blocks (`SkyConstants`, ...) and the textures its entries bind, by name.
+- `shaders/vulkan/<pass>/` - the entries: the bindings, inputs and outputs, `main`; `shaders/vulkan/blocks/` the constant
+  blocks, generated from `spec/blocks` (below).
 - `shaders/manifest.txt` - which files, one after another, make each of the renderer's source strings
   (`<namespace> <constant> <files...>`). The game joins those strings into its shaders as before, with its
   `NXR_SKY_DEFINES` switches (the `#ifndef` blocks stay in the files as they were).
@@ -51,6 +52,23 @@ passes its own pieces for them (`INSERTS`); without them the lines are left out.
 with lines inside these shaders that are not WeatherSphere's (its Community Night show's colours, the night rooms, the
 Night Ops speed-ups), which stay in the game's own tree until step 7 of the plan makes proper hooks of them. Until
 then the files without the game's pieces are not a complete set of shaders.
+
+## Constant blocks
+
+`spec/blocks/<name>.toml` describes each of the renderer's std140 constant blocks (layout plan, step 4): its fields in
+their order, each one or more vec4 or uvec4, with what it holds. `python tools/ws_spec.py` (Python 3.11 or later, no
+packages) writes from them:
+
+- `shaders/vulkan/blocks/<name>.glsl` - the GLSL block declaration, which `shaders/manifest.txt` puts in the shaders;
+- `include/weathersphere/blocks/<name>.h` - the C (and C++) struct, with static asserts on its size and every offset
+  (CMake: link `weathersphere::blocks`);
+- `crates/weathersphere-core/src/blocks.rs` - the Rust structs (`#[repr(C)]`), with tests on every size and offset.
+
+The generated files are committed; `tools/ws_spec.py --check` (run by every CMake build when Python is found) fails when
+one differs from what the spec makes. A spec describes a block as it is and is never reordered. An extension slot
+(`ext = "<name>"`) keeps room in a block for a program's own fields that are not WeatherSphere's: in GLSL the line
+`//@ext <name> else <default>` takes the program's piece or the default; in C the program may define the slot's macro
+(`WS_<FILE>_<NAME>`) to its own fields of exactly the slot's size; `tools/ws_spec.py` says more.
 
 ## Where it is used
 

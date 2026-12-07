@@ -15,7 +15,9 @@
 #   2. Its licence header dropped: when the file's first line starts "// SPDX-License-Identifier:", every line up to
 #      and including the first empty line. The header never reaches the program's shader.
 #   3. Each extension point, a line "//@ext <name>" from its first column, replaced by the piece of that name from the
-#      INSERTS files, or by nothing when there is none. An insert file holds pieces as
+#      INSERTS files, or by nothing when there is none. A line "//@ext <name> else <text>" (an extension slot in a
+#      generated constant block, tools/ws_spec.py) gives the line <text> when there is none. An insert file holds
+#      pieces as
 #          //@insert <name> [anything]
 #          <the piece's lines, as they are>
 #          //@end
@@ -136,11 +138,14 @@ function(_ws_source path out)
         endif()
         math(EXPR _n "${_eol} - 7")
         string(SUBSTRING "${_t}" 7 ${_n} _name)
+        set(_ext_line "${_name}")
         string(REGEX REPLACE "[ \t].*$" "" _name "${_name}")
         string(APPEND _o "${_before}")
         if(DEFINED _ws_piece_${_name})
             string(APPEND _o "${_ws_piece_${_name}}")
             list(APPEND _used "${_name}")
+        elseif(_ext_line MATCHES "^[^ \t]+ else (.*)$")
+            string(APPEND _o "${CMAKE_MATCH_1}\n")
         endif()
         set(_t "${_next}")
     endwhile()
