@@ -8,6 +8,9 @@
 #   weathersphere::port  the game port's C++ modules (cpp/port: the sound mix, the weather state's sync encoding, the
 #                        buffeting's stick nudge), included as "port/<name>.h". C++17, standard library only; compiled
 #                        into the program that links it, with its flags.
+# and one function:
+#   weathersphere_embed_glsl(<target> ...)  the GLSL of shaders/ as a header of raw strings for <target>, written at
+#                        build time (cmake/WeatherSphereGlsl.cmake).
 #
 # Needs cargo (rustup's stable toolchain; rust-version in Cargo.toml) on the build machine. Nothing is downloaded but
 # the crates.io dependencies cargo fetches (Cargo.lock, --locked). cargo runs on every build of the target; it relinks
@@ -108,6 +111,12 @@ target_sources(weathersphere_port INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/cpp/port/weather_state_codec.cpp")
 target_include_directories(weathersphere_port INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/cpp")
 target_compile_features(weathersphere_port INTERFACE cxx_std_17)
+
+# ---- the shaders (shaders/: lib/ the functions, vulkan/ BF1943's entries; manifest.txt), embedded at build time
+
+# weathersphere_embed_glsl(<target> ...): a header of the GLSL as raw strings for <target> (cmake/WeatherSphereGlsl.cmake
+# says how; the licence headers never reach the program's shaders).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WeatherSphereGlsl.cmake")
 
 # ---- standalone: a C program over the C interface (ctest)
 

@@ -9,7 +9,8 @@ Engine-agnostic by design:
   rain and snow maths, sky tables, lightning, noise, sync encoding, the sound mix.
 - `crates/weathersphere-ffi` - a C interface over the core, for C and C++ engines.
 - `spec/` - the constants, settings and presets, defined once; generated into each language and shader.
-- `shaders/lib` - the shader maths as pure GLSL functions; `shaders/vulkan` and `shaders/godot` are per-engine entries.
+- `shaders/lib` - the shader maths as GLSL functions; `shaders/vulkan` (and later `shaders/godot`) the per-engine
+  entries. See "Shaders" below.
 - `backends/` - one per engine (Diligent first; Godot next).
 
 - `cpp/port` - for now, the C++ form of the game port's weather logic (the sound mix, the weather state's sync
@@ -28,6 +29,28 @@ target folder under the build folder) and, for now, `weathersphere::port` (`cpp/
 The build machine needs cargo; nothing else is downloaded but the crates.io dependencies cargo fetches. See
 `CMakeLists.txt` for the C runtime (Windows), cross targets and the system libraries; as the top-level project it also
 builds and runs a small C program over the C interface (`ctest`).
+
+## Shaders
+
+`shaders/` holds the GLSL of Battlefield 1943 Reborn's renderer (Vulkan GLSL 4.50, compiled at run time with
+glslang), moved out of its C++ raw strings (layout plan, step 3):
+
+- `shaders/lib/<pass>/` - functions only: no bindings, no inputs or outputs, no `main`, no `gl_` built-ins. For now they
+  still read the renderer's constant block (`SkyConstants`) and the textures its entries bind, by name; step 4 of the
+  plan describes the block in `spec/`.
+- `shaders/vulkan/<pass>/` - the entries: the constant block, the bindings, inputs and outputs, `main`.
+- `shaders/manifest.txt` - which files, one after another, make each of the renderer's source strings
+  (`<namespace> <constant> <files...>`). The game joins those strings into its shaders as before, with its
+  `NXR_SKY_DEFINES` switches (the `#ifndef` blocks stay in the files as they were).
+
+`weathersphere_embed_glsl(<target> ...)` (`cmake/WeatherSphereGlsl.cmake`, with `cmake/embed_glsl.cmake`) writes them
+into a header of raw strings at build time. Each file's licence header (its first lines, from
+`// SPDX-License-Identifier:` to the first empty line) is dropped there, so it never reaches the program's shaders, and
+the strings are byte for byte what the renderer had before. Lines `//@ext <name>` are extension points: a program
+passes its own pieces for them (`INSERTS`); without them the lines are left out. Battlefield 1943 Reborn fills them
+with lines inside these shaders that are not WeatherSphere's (its Community Night show's colours, the night rooms, the
+Night Ops speed-ups), which stay in the game's own tree until step 7 of the plan makes proper hooks of them. Until
+then the files without the game's pieces are not a complete set of shaders.
 
 ## Where it is used
 
