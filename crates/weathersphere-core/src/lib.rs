@@ -9,11 +9,18 @@
 //!   the game is loud), what each loop and strike plays, and the storm's aim;
 //! - [`codec`]: the weather state's wire encoding for the sync between a match's host and the players' games;
 //! - [`buffet`]: rough air in cloud on a pad's sticks;
-//! - [`blocks`]: the renderer's constant blocks (generated from `spec/blocks`).
+//! - [`blocks`]: the renderer's constant blocks (generated from `spec/blocks`);
+//! - [`noise`]: the clouds' noise volumes and weather map, their mips, the weather map's levels;
+//! - [`storm`]: the storm over a level (its stage, place and strength at each place);
+//! - [`sky`]: the physical sky on the CPU and its palette, the time of day's light for the game, the world's light under
+//!   the clouds, the cover's curves;
+//! - [`lightning`]: the strikes from the world's clock, the sky's flash, the bolts' and in-cloud channels' shapes;
+//! - [`wind`]: the gusts' noise;
+//! - [`maths`]: the small curves they share.
 //!
-//! `mix`, `codec` and `buffet` were the game port's C++ (`cpp/port`) until the layout plan's step 5, and give the same
-//! samples, bytes and sticks bit for bit (an old-against-new harness over millions of inputs); the renderer's CPU
-//! maths follow in step 6.
+//! `mix`, `codec` and `buffet` were the game port's C++ (`cpp/port`) until the layout plan's step 5, and `noise`,
+//! `storm`, `sky`, `lightning` and `wind` the renderer's C++ until step 6. Each gives the same results bit for bit
+//! (old-against-new harnesses over millions of inputs): see the README on floating point.
 
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +28,13 @@ pub mod blocks;
 pub mod buffet;
 pub mod codec;
 mod cpp;
+pub mod lightning;
+pub mod maths;
 pub mod mix;
+pub mod noise;
+pub mod sky;
+pub mod storm;
+pub mod wind;
 
 /// The core's version (the crate's, from Cargo.toml).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

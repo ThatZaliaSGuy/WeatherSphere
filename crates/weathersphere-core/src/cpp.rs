@@ -33,16 +33,35 @@ pub(crate) fn clamp<T: PartialOrd>(v: T, lo: T, hi: T) -> T {
 /// `a + b` with x86's choice of NaN kept explicit: when both are NaN, the first's (x86's `addss`/`addsd` keep the
 /// destination's, which the C++ build had as the first operand). Rust's optimiser may swap the operands of an addition
 /// (it does when it unrolls a sum), which changes only which NaN comes out; these few sums whose inputs may carry two
-/// different NaNs use this, so even the NaN's sign and payload are the C++'s.
+/// different NaNs use this, so even the NaN's sign and payload are the C++'s. (`a` quietened, as x86 gives a signalling
+/// NaN back: in bits, since the optimiser may give any NaN for a NaN that arithmetic makes.)
 #[inline]
 pub(crate) fn add_f32(a: f32, b: f32) -> f32 {
-    if a.is_nan() { a } else { a + b }
+    if a.is_nan() { quiet_f32(a) } else { a + b }
 }
 
 /// [`add_f32`] for doubles.
 #[inline]
 pub(crate) fn add_f64(a: f64, b: f64) -> f64 {
-    if a.is_nan() { a } else { a + b }
+    if a.is_nan() { quiet_f64(a) } else { a + b }
+}
+
+/// A NaN `a` quietened (its quiet bit set), as x86's arithmetic gives it back.
+#[inline]
+fn quiet_f32(a: f32) -> f32 {
+    f32::from_bits(a.to_bits() | 0x0040_0000)
+}
+
+/// [`quiet_f32`] for doubles.
+#[inline]
+fn quiet_f64(a: f64) -> f64 {
+    f64::from_bits(a.to_bits() | 0x0008_0000_0000_0000)
+}
+
+/// `a * b` with x86's choice of NaN kept explicit, as [`add_f32`]: when both are NaN, the first's.
+#[inline]
+pub(crate) fn mul_f32(a: f32, b: f32) -> f32 {
+    if a.is_nan() { quiet_f32(a) } else { a * b }
 }
 
 /// `int(f)` for a float as x86-64 does it (cvttss2si): toward zero; NaN and values out of `int`'s range give
@@ -51,6 +70,17 @@ pub(crate) fn add_f64(a: f64, b: f64) -> f64 {
 pub(crate) fn trunc_i32(f: f32) -> i32 {
     if (-2_147_483_648.0..2_147_483_648.0).contains(&f) {
         f as i32
+    } else {
+        i32::MIN
+    }
+}
+
+/// `int(d)` for a double as x86-64 does it (cvttsd2si into 32 bits): toward zero; NaN and values out of `int`'s range
+/// give `INT_MIN`.
+#[inline]
+pub(crate) fn trunc_i32_f64(d: f64) -> i32 {
+    if (-2_147_483_648.0..2_147_483_648.0).contains(&d) {
+        d as i32
     } else {
         i32::MIN
     }
@@ -94,6 +124,8 @@ mod tests {
         assert_eq!(trunc_i32(f32::NAN), i32::MIN);
         assert_eq!(trunc_i32(f32::INFINITY), i32::MIN);
         assert_eq!(trunc_i32(-2.9), -2);
+        assert_eq!(trunc_i32_f64(f64::NAN), i32::MIN);
+        assert_eq!(trunc_i32_f64(-2.9), -2);
         assert_eq!(trunc_i64(f64::INFINITY), i64::MIN);
         assert_eq!(trunc_i64(1e18), 1_000_000_000_000_000_000);
         assert_eq!(lround(2.5), 3);

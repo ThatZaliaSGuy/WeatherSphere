@@ -40,6 +40,16 @@ operations stay in the C++'s order, with no fused multiply-adds (Rust never fuse
 precise model for x86-64 with SSE4.1 and no FMA); `crates/weathersphere-core/src/cpp.rs` gives the C++ library's
 `min`, `max`, `clamp`, `lround` and x86's conversions where Rust's own differ for NaN, -0 or values out of range.
 
+The renderer's CPU maths followed in step 6 (`noise.rs`, `sky.rs`, `storm.rs`, `lightning.rs`, `wind.rs`): the clouds'
+noise volumes and weather map byte for byte, the sky's palette and light over the day, the storm and the lightning, the
+same way. The sines, cosines, exponentials, powers, `atan2`, `fmod` and the rest are not Rust's own: Rust's standard
+library calls the platform's C maths library for them (on Windows the Universal CRT, `sinf`, `expf`, `pow` and so on,
+which the C++ calls too: the static library defines none of its own), so both get the same bits. On Linux both call
+glibc's libm, again the same functions for both (not yet proven there by a harness). Where two different NaNs meet in
+an addition or a multiplication, which one comes out depends on how the compiler happened to order the operands (the
+C++ itself gives different NaNs at different call sites); `cpp::add_f32` and `cpp::mul_f32` keep the C++'s choice
+where it was followed.
+
 ## Shaders
 
 `shaders/` holds the GLSL of Battlefield 1943 Reborn's renderer (Vulkan GLSL 4.50, compiled at run time with
