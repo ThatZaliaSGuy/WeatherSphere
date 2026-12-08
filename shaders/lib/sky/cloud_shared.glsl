@@ -313,7 +313,17 @@ float cloud_density(vec3 p, vec3 cam, bool cheap) {
     local_thick = mix(local_thick, band_h * 0.66 * mix(0.45, 1.0, vnoise(wp / 4200.0 + 41.0)), lay);
 //@ext sky.cloud_shared.2
   // How deep inside a cloud mass this column is, from the shape noise at the base: small puffs stay shallow.
-//@ext sky.cloud_shared.3
+//@ext sky.cloud_shared.3 begin
+  // The column's early-out. Below, the read at the column's foot can only shorten it (times 0.32 to 1), and over a
+  // hurricane's deck the turrets lengthen it by 8% at the most, so a sample under the foot, or over 1.08 times the
+  // depth the column has here, is out of it whatever that read gives. Such a sample skips the foot's reads, the
+  // column's depth and its rain: h stays -1 (out), and column_h and column_rain keep what the function's start set
+  // (-1 and 0). A sample that may be in the column goes on exactly as without the test. (1.09 for 1.08: a margin
+  // for rounding, so no sample that is in its column is ever skipped.)
+  float h = -1.0;
+  float over_foot = alt - local_base;
+  if (over_foot >= 0.0 && over_foot <= local_thick * 1.09) {
+//@ext end
     vec4 fs = textureLod(shapeTex, vec3(wp.x + flow_a.x, local_base + evolve * 40.0, wp.y + flow_a.y) / shape_scale, 2.0);
     if (flowing)  // (D229)
       fs = mix(fs, textureLod(shapeTex, vec3(wp.x + flow_b.x, local_base + evolve * 40.0, wp.y + flow_b.y) / shape_scale, 2.0),
@@ -333,7 +343,7 @@ float cloud_density(vec3 p, vec3 cam, bool cheap) {
       local_thick *= mix(1.0, mix(0.6, 1.08, smoothstep(0.25, 0.8, turret)), storm_type);
     }
 //@ext sky.cloud_shared.4 begin
-  float h = (alt - local_base) / local_thick;
+    h = over_foot / local_thick;  // (over_foot: alt - local_base, the early-out's, above)
 //@ext end
 #ifndef OLD_RAIN_BASE
     // D293: which columns rain. How wet the air is here: the rain's state (rain_cloud.x) or the storm's strength here,
@@ -357,7 +367,12 @@ float cloud_density(vec3 p, vec3 cam, bool cheap) {
       column_h = h;
     }
 #endif
-//@ext sky.cloud_shared.5
+//@ext sky.cloud_shared.5 begin
+    // Only a sample inside its column (h from 0 to 1) tells of the column: one over the column's top, though under the
+    // early-out's bound, has none here, as one past the bound has none (the rain map reads its columns at one height).
+    if (column_out && !(h >= 0.0 && h <= 1.0)) column_h = -1.0, column_rain = 0.0;
+  }
+//@ext end
   float low = 0.0;
 //@ext sky.cloud_shared.6
   if (h >= 0.0 && h <= 1.0) {

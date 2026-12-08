@@ -54,7 +54,12 @@ void main() {
   float cover = clamp(f_cloud3.z * (0.6 + wm.r * 0.8), 0.05, 1.0);
   float seed = clamp((fs - (1.0 - cover)) / cover, 0.0, 1.0);
 //@ext fluid.cloud_body.1 begin
-  float wall = exp(-pow((r - eye * 1.45) / 0.14, 2.0));   // the eye's wall, where the inflow piles up and rises
+  // The eye's wall, where the inflow piles up and rises: a bell round 1.45 times the eye's radius, 0.14 of a rain
+  // shield wide, falling off alike inward and outward. GLSL leaves pow(x, y) undefined for x < 0 (NaN or anything),
+  // and the distance from the wall is negative everywhere inside it (the eye and the wall's inner side), so it goes in
+  // as its size, abs(): the square of a size is the square of the distance, the bell's shape on both sides. (Clamped
+  // at 0 instead, every place inside the wall would read as on it, and the inflow would heap up across the whole eye.)
+  float wall = exp(-pow(abs(r - eye * 1.45) / 0.14, 2.0));
 //@ext end
   float reach = 1.0 - smoothstep(0.55, 1.0, r);           // the rain shield
   float ready = f_pattern1.w > 0.5 ? mix(1.0, 0.45 + 1.1 * emit_chance(rel), 0.5) : 1.0;

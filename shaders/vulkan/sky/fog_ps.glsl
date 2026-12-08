@@ -600,7 +600,14 @@ void main() {
 #endif
   if (rain_now > 0.0 && (fog_off & 32) == 0) {
 //@ext sky.fog_ps.9 begin
-    float amount = rain_now, tsec = eye.w;
+    // The rain's clock: the precipitation's own (precip_a.x, D305's Sky::PrecipClocks: only ever counting on, at most
+    // 0.025 s a pass, wrapped at 3600 s), not the world's (eye.w): the world's is eased toward the server's and set
+    // anew when it is off, which jerks every drop, and it grows with the match, so a drop's place (the clock times its
+    // speed) keeps less and less of a fraction and the rain stutters, then stands still. This one stays under an hour,
+    // where a float still resolves half a millisecond. Its wrap is seamless where the pattern repeats on the hour: the
+    // rings and splashes (Drop: each cell's pace in whole 256 turns an hour, hashed round 256) and the new fall's
+    // streaks (whole 256 rows an hour); the old fall's streaks (OLD_PRECIP_FALL, the A/B's off turns) step once then.
+    float amount = rain_now, tsec = precip_a.x;
 //@ext end
     // (With most of the lightning's light again, now that a flash is one smooth swell: unlit, the streaks went dark
     // against the lit scene for the flash's half second and came back after it, as if the rain stopped and began
@@ -631,7 +638,11 @@ void main() {
     float flat_len = length(off);
     float ang = atan(dot(off, e1), dot(off, e2));
 //@ext sky.fog_ps.10 begin
-    float eye_along = dot(eye_world.xyz, axis);
+    // (The old fall's, fall_new false: where along the rain's way the eye is, for the drops' places. Not the eye's
+    // place in the world, which is large away from the origin and moves the drops along their way as the eye walks or
+    // drives with the wind: the level D305 counts the drops' heights from (precip_a.y: the eye's height, followed up at
+    // once and down no faster than half the slowest fall), along the way. The eye's going across moves no drop.)
+    float eye_along = precip_a.y * axis.y;
 //@ext end
     float sum = 0.0;
     // A downpour (the user, 17 Nov 2026: "make the rain itself more visible/dense at 100% weather"): from 75% of the
