@@ -15,7 +15,11 @@ use weathersphere_core::WeatherState;
 
 pub mod buffet;
 pub mod codec;
+pub mod lightning;
 pub mod mix;
+pub mod noise;
+pub mod sky;
+pub mod storm;
 
 /// The core's version, NUL-terminated (kept in step with `weathersphere_core::VERSION` by a test).
 static VERSION_C: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
@@ -142,6 +146,27 @@ mod tests {
             64
         );
         assert_eq!(std::mem::offset_of!(codec::WsHostWorld, seconds_left), 120);
+        // Step 6 (the same in weathersphere.h).
+        assert_eq!(size_of::<storm::WsStorm>(), 36);
+        assert_eq!(std::mem::offset_of!(storm::WsStorm, on), 4);
+        assert_eq!(std::mem::offset_of!(storm::WsStorm, cx), 8);
+        assert_eq!(size_of::<sky::WsV3>(), 24);
+        assert_eq!(size_of::<sky::WsPhysPalette>(), 60);
+        assert_eq!(size_of::<sky::WsSkyLight>(), 60);
+        assert_eq!(std::mem::offset_of!(sky::WsSkyLight, sea), 56);
+        assert_eq!(size_of::<sky::WsWorldTune>(), 12);
+        assert_eq!(size_of::<sky::WsWorldLight>(), 24);
+        assert_eq!(std::mem::offset_of!(sky::WsWorldLight, key), 4);
+        assert_eq!(size_of::<sky::WsCloudCover>(), 12);
+        assert_eq!(size_of::<lightning::WsSlotFlash>(), 48);
+        assert_eq!(std::mem::offset_of!(lightning::WsSlotFlash, bolt), 36);
+        assert_eq!(std::mem::offset_of!(lightning::WsSlotFlash, shape), 40);
+        assert_eq!(size_of::<lightning::WsStrikeWorld>(), 112);
+        assert_eq!(std::mem::offset_of!(lightning::WsStrikeWorld, count), 108);
+        assert_eq!(size_of::<lightning::WsLightningStrike>(), 32);
+        assert_eq!(std::mem::offset_of!(lightning::WsLightningStrike, bolt), 24);
+        assert_eq!(size_of::<lightning::WsSkyFlash>(), 12);
+        assert_eq!(size_of::<lightning::WsBoltPiece>(), 32);
     }
 
     #[test]
@@ -225,6 +250,81 @@ mod tests {
     }
 
     #[test]
+    fn the_renderers_maths_through_the_boundary() {
+        let mut v = vec![0u8; noise::ws_noise_volume_len(8)];
+        assert!(unsafe { noise::ws_noise_shape_volume(8, 1942, v.as_mut_ptr(), v.len()) });
+        assert_eq!(v, weathersphere_core::noise::shape_volume(8, 1942));
+        assert!(!unsafe { noise::ws_noise_shape_volume(8, 1942, v.as_mut_ptr(), v.len() - 1) });
+        assert!(!unsafe { noise::ws_noise_shape_volume(8, 1942, std::ptr::null_mut(), v.len()) });
+        let mut half = vec![0u8; noise::ws_noise_volume_len(4)];
+        assert!(unsafe {
+            noise::ws_noise_halve_volume(v.as_ptr(), 8, half.as_mut_ptr(), half.len())
+        });
+        let mut w = vec![0u8; noise::ws_noise_map_len(16)];
+        assert!(unsafe { noise::ws_noise_weather_map(16, 1944, false, w.as_mut_ptr(), w.len()) });
+        let mut levels = [0.0f32; 130];
+        unsafe { noise::ws_noise_weather_levels(w.as_ptr(), w.len(), levels.as_mut_ptr()) };
+        assert_eq!(
+            unsafe { noise::ws_noise_weather_level(levels.as_ptr(), 1, 1.0) },
+            levels[129]
+        );
+        assert_eq!(
+            unsafe { noise::ws_noise_weather_level(std::ptr::null(), 0, 0.3) },
+            0.3
+        );
+        let s = storm::ws_storm_of(1.0, 1000.0, 0.0, 0.0, 1200.0, 0);
+        assert!(s.on);
+        assert!(unsafe { storm::ws_storm_at(&s, s.cx, s.cz) } > 0.5);
+        assert_eq!(
+            unsafe { storm::ws_storm_at(std::ptr::null(), 0.0, 0.0) },
+            0.0
+        );
+        let light = sky::ws_sky_light_at(12.0, 0.0);
+        let w_off = unsafe {
+            sky::ws_world_light(
+                1.0,
+                1.0,
+                light.sun_elevation,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+        assert!(w_off.on && w_off.key == 1.0);
+        assert_eq!(
+            unsafe { sky::ws_sky_light_under_clouds(&light, 12.0, 0.0, std::ptr::null()) },
+            light
+        );
+        let to_sun = [0.0f32, 0.8, 0.6];
+        let p = unsafe { sky::ws_phys_palette(to_sun.as_ptr(), 1.0, 1.0, std::ptr::null(), 64) };
+        assert!(p.zenith[2] > p.zenith[0]);
+        let mut strikes = [weathersphere_core::lightning::Strike::default(); 16];
+        let n = unsafe {
+            lightning::ws_lightning_strikes(
+                0.0,
+                300.0,
+                1.0,
+                std::ptr::null(),
+                false,
+                strikes.as_mut_ptr(),
+                16,
+            )
+        };
+        assert!(n > 0);
+        let mut pieces = [weathersphere_core::lightning::BoltPiece::default(); 72];
+        let foot = [0.0f32, 0.0, 3000.0];
+        let m = unsafe {
+            lightning::ws_bolt_shape(7, foot.as_ptr(), 280.0, 3000.0, pieces.as_mut_ptr(), 72)
+        };
+        assert!(m > 32 && m <= 72);
+        assert_eq!(
+            unsafe {
+                lightning::ws_bolt_shape(7, foot.as_ptr(), 280.0, 3000.0, pieces.as_mut_ptr(), 5)
+            },
+            5
+        );
+    }
+
+    #[test]
     fn a_panic_answers_the_fallback() {
         assert_eq!(guarded(7, || panic!("caught at the boundary")), 7);
     }
@@ -282,6 +382,51 @@ mod tests {
             // the buffeting
             "WsSticks",
             "ws_buffet_sticks",
+            // the renderer's CPU maths (step 6)
+            "ws_smooth",
+            "ws_noise_volume_len",
+            "ws_noise_map_len",
+            "ws_noise_shape_volume",
+            "ws_noise_detail_volume",
+            "ws_noise_weather_map",
+            "ws_noise_halve_volume",
+            "ws_noise_weather_levels",
+            "ws_noise_weather_level",
+            "ws_wind_noise",
+            "ws_wind_h21",
+            "WsStorm",
+            "ws_storm_of",
+            "ws_storm_rate_factor",
+            "ws_storm_at",
+            "ws_storm_weather_at",
+            "ws_to_linear",
+            "ws_to_srgb",
+            "WsV3",
+            "ws_phys_sky",
+            "ws_phys_to_sun",
+            "WsPhysPalette",
+            "ws_phys_palette",
+            "WsSkyLight",
+            "ws_sky_light_at",
+            "WsWorldTune",
+            "WsWorldLight",
+            "ws_world_light",
+            "ws_sky_light_under_clouds",
+            "ws_follow",
+            "ws_cover_amount",
+            "WsCloudCover",
+            "ws_cloud_cover",
+            "WsSlotFlash",
+            "WsStrikeWorld",
+            "WsLightningStrike",
+            "WsSkyFlash",
+            "WsBoltPiece",
+            "ws_flash_in_slot",
+            "ws_lightning_strikes",
+            "ws_sky_flash_at",
+            "ws_bolt_light",
+            "ws_bolt_shape",
+            "ws_crawler_shape",
         ] {
             assert!(h.contains(name), "weathersphere.h lacks {name}");
         }

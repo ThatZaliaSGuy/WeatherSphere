@@ -313,6 +313,197 @@ WS_STATIC_ASSERT(sizeof(WsSticks) == 8, "WsSticks' layout");
  * same kind at its own pace; on a stick at rest the nudge starts from the edge of a game's dead zone (0.265). */
 WsSticks ws_buffet_sticks(WsSticks sticks, double t, float rough);
 
+/* ==== The renderer's CPU maths (layout plan, step 6) ====
+ * Ported from Battlefield 1943 Reborn's renderer (native-x-renderer sky.cpp and storm.h), operation for operation:
+ * the same floats and bytes as that C++ built with clang (x86-64, SSE4.1, no FMA). The D-numbers are its decisions.
+ * The core's files: crates/weathersphere-core/src/maths.rs, noise.rs, wind.rs, storm.rs, sky.rs, lightning.rs. */
+
+/* Smoothstep from a to b: t = clamp((x - a) / (b - a), 0, 1) as std::clamp (NaN passes through), t * t * (3 - 2 t). */
+float ws_smooth(float a, float b, float x);
+
+/* ---- The clouds' noise (noise.rs) and the wind's gust noise (wind.rs). The caller owns the buffers; a call with a
+ * null buffer or one of the wrong length writes nothing and returns false. Texels are RGBA8, x fastest. */
+
+/* The bytes a volume of size^3 texels takes (0 if too large), and a map of size^2. */
+size_t ws_noise_volume_len(uint32_t size);
+size_t ws_noise_map_len(uint32_t size);
+/* The shape volume: R a five-octave Perlin fractal remapped by Worley cells, G, B, A Worley fractals of rising
+ * frequency. The renderer's: size 128, seed 1942. */
+bool ws_noise_shape_volume(uint32_t size, uint64_t seed, uint8_t* out, size_t len);
+/* The detail volume: three Worley fractals in RGB, A 255. The renderer's: size 32, seed 1943. */
+bool ws_noise_detail_volume(uint32_t size, uint64_t seed, uint8_t* out, size_t len);
+/* The weather map: r the cover (with cells since D272; `smooth`: without), g the cloud kind, b and a the turbulence
+ * (the curl of a Perlin potential, D268). The renderer's: size 512, seed 1944. */
+bool ws_noise_weather_map(uint32_t size, uint64_t seed, bool smooth, uint8_t* out, size_t len);
+/* The next mip level of `src` (size^3 texels) into `dst` ((size / 2)^3 texels): each the mean of 2x2x2, half up. */
+bool ws_noise_halve_volume(const uint8_t* src, uint32_t size, uint8_t* dst, size_t dst_len);
+/* D297: the weather map's r and g levels by the share of the map under them, into `out` (130 floats: r's 65, g's 65;
+ * level k has k / 64 of the map under it). */
+void ws_noise_weather_levels(const uint8_t* data, size_t len, float out[130]);
+/* D297: the level of r (channel 0) or g (1) that `share_under` of the map lies under, from those levels; null
+ * levels: the share itself (clamped; not a number: a half). */
+float ws_noise_weather_level(const float* levels, int channel, float share_under);
+/* D299: the wind's gust noise at (x, y) (value noise on the unit lattice, wrapping every 256), 0 to 1; and the shaders'
+ * h21 hash it is made of. */
+float ws_wind_noise(float x, float y);
+float ws_wind_h21(float x, float y);
+
+/* ---- The storm over a level (storm.rs; D208, D213, D224, D226) */
+
+#define WS_STORM 0     /* a thunderstorm: one cell, no eye, no bands (the default) */
+#define WS_HURRICANE 1 /* a calm eye, the eyewall, two spiral rain bands */
+#define WS_STORM_TYPES 2
+typedef struct WsStorm {
+  int type;      /* WS_STORM or WS_HURRICANE */
+  bool on;       /* a storm (the match's weather a quarter or more) */
+  float cx, cz;  /* its centre (world metres) */
+  float eye;     /* the eye's radius (0 for a thunderstorm) */
+  float radius;  /* the rain shield's */
+  float gain;    /* how strong it is (its stage) */
+  float spin;    /* the bands' turn now (radians) */
+  float outside; /* the weather outside it */
+} WsStorm;
+WS_STATIC_ASSERT(sizeof(WsStorm) == 36, "WsStorm's layout");
+/* The storm of a match's weather (0 to 1) at `seconds` of its world clock, over a level whose middle is (mx, mz) and
+ * whose reach is `reach` metres, of type `type` (an unknown type is a thunderstorm). */
+WsStorm ws_storm_of(float weather, double seconds, float mx, float mz, float reach, int type);
+/* D213: the clouds' change rate times this under the weather: 1 in fair weather to 3 at 100%. */
+float ws_storm_rate_factor(float weather);
+/* The storm's strength at (x, z), 0 to 1 (before the weather outside it); and the weather there (the larger of that
+ * and the weather outside). A null storm: 0. */
+float ws_storm_at(const WsStorm* s, float x, float z);
+float ws_storm_weather_at(const WsStorm* s, float x, float z);
+
+/* ---- The sky (sky.rs) */
+
+/* sRGB to linear light and back. */
+float ws_to_linear(float c);
+float ws_to_srgb(float c);
+
+/* D277: the physical sky on the CPU (the GLSL phys_sky and ps_to_sun again), in doubles. */
+typedef struct WsV3 {
+  double x, y, z;
+} WsV3;
+/* The sky's light along `rd` (unit) with the sun along `s`, the haze (phys.y), the air's depth toward a low sun
+ * (phys.w), from an eye `eye_up` metres over the sea. Linear light. */
+WsV3 ws_phys_sky(WsV3 rd, WsV3 s, double haze, double deep, double eye_up);
+/* The sun's light let through from `p` (from the planet's middle; the ground's radius 6,360 km) along `s` to the top
+ * of the air, summed in `steps`; 0 if the ground hides it. */
+WsV3 ws_phys_to_sun(WsV3 p, WsV3 s, double haze, double deep, int steps);
+/* The palette from the physical sky (sRGB): the sky a quarter turn round from the sun at 70, 22, 6 and 1.5 degrees
+ * up, and the sun's colour through the air (its brightest part 1). */
+typedef struct WsPhysPalette {
+  float zenith[3], mid[3], horizon[3], fog[3], sun[3];
+} WsPhysPalette;
+WS_STATIC_ASSERT(sizeof(WsPhysPalette) == 60, "WsPhysPalette's layout");
+/* `to_sun` 3 floats (unit); `side` null (the sky marched here) or D288's sky table column read back (128 rows of 3
+ * floats, linear, up the square root of the height's sine); `sun_steps` the sun's march (D288: 64). */
+WsPhysPalette ws_phys_palette(const float* to_sun, float haze, float deep, const float* side, int sun_steps);
+
+/* The light the game's own lighting takes. */
+typedef struct WsSkyLight {
+  float key[3], sky[3], ground[3];
+  float painted[3];    /* what the game's painted sky is multiplied by */
+  float sun_elevation; /* degrees; under 0 the sun is down */
+  float sun_turn;      /* degrees the sun has gone round since noon */
+  float sea;           /* D295: the sea's light as the game lights it, 0 to 1; below 0: the key's luminance */
+} WsSkyLight;
+WS_STATIC_ASSERT(sizeof(WsSkyLight) == 60, "WsSkyLight's layout");
+/* The time of day's light at `hour` (wrapped into 0 to 24) under `weather` (0 to 1). */
+WsSkyLight ws_sky_light_at(double hour, float weather);
+/* D295: the world's light under the clouds as drawn. */
+typedef struct WsWorldTune {
+  float least; /* the sun's light left under a whole overcast (0.15) */
+  float from;  /* the share let through from which it comes back (0.03) */
+  float to;    /* and at which it is whole again (0.30) */
+} WsWorldTune;
+typedef struct WsWorldLight {
+  bool on;      /* any of it known */
+  float key;    /* the sun's light the clouds leave the world (1 clear) */
+  float cloudy; /* the share of the sky's light that is the clouds' (0 clear) */
+  float sky[3]; /* the sky's light against a clear sky's */
+} WsWorldLight;
+WS_STATIC_ASSERT(sizeof(WsWorldTune) == 12 && sizeof(WsWorldLight) == 24, "WsWorldLight's layout");
+/* From the share of the direct light let through (`sun`) and of the sky open overhead (`open`) at the sun's elevation;
+ * `tune` null: the defaults; `sky` null (none read lately) or the sky's own light against a clear one's (3 floats). */
+WsWorldLight ws_world_light(float sun, float open, float sun_elevation, const WsWorldTune* tune, const float* sky);
+/* `out` (ws_sky_light_at(hour, weather)) under the clouds as drawn: the darker of the weather's own dimming and the
+ * clouds'; with `w` null or off, `out` as it is. */
+WsSkyLight ws_sky_light_under_clouds(const WsSkyLight* out, double hour, float weather, const WsWorldLight* w);
+/* Follows `to` from `was` over about a second and a half (`dt` seconds since the last); `first`: `to` whole; a `to`
+ * that is not finite: `was`. */
+float ws_follow(float was, float to, double dt, bool first);
+/* D294: the clouds' amount for a cover set (the cloud shader's cover_amount). */
+float ws_cover_amount(float set);
+/* D297: the cloud types' covers for a cover set: the cumulus's share, the broken deck's cover (`deck_set` 0 to 1 sets
+ * it; below 0: from the set), and the cumulus's cover as drawn under the weather outside a storm (`outside`).
+ * `old_types`: as before D297 (no deck). */
+typedef struct WsCloudCover {
+  float cumulus, deck, cover;
+} WsCloudCover;
+WsCloudCover ws_cloud_cover(float cover_set, float outside, float deck_set, bool old_types);
+
+/* ---- The lightning (lightning.rs; D192, D208, D211, D212, D213, D225, D232). All from the world's clock and fixed
+ * seeds: every player of a match sees the same strikes. A null WsStrikeWorld: no storm, no players' groups. */
+
+#define WS_BOLT_PIECES 72 /* the most pieces a bolt has */
+/* One slot's flash. */
+typedef struct WsSlotFlash {
+  double at;         /* when it starts (the world's clock) */
+  int strokes;       /* 1 to 4 */
+  float amp[4];      /* each stroke's strength */
+  float angle, far;  /* its bearing (x = sin, z = cos) and distance from the middle of the eye's 4 km square */
+  bool bolt;         /* D192: a bolt to the ground (else a flash in the cloud) */
+  uint64_t shape;    /* its shape's seed */
+} WsSlotFlash;
+WS_STATIC_ASSERT(sizeof(WsSlotFlash) == 48, "WsSlotFlash's layout");
+/* D208: where the strikes may fall: the storm, the middle of the eye's 4 km square, the players' groups (`count` x, z
+ * pairs, at most 8). */
+typedef struct WsStrikeWorld {
+  WsStorm storm;
+  float square[2];
+  float groups[16];
+  int count;
+} WsStrikeWorld;
+WS_STATIC_ASSERT(sizeof(WsStrikeWorld) == 112, "WsStrikeWorld's layout");
+/* A strike, for the game's sounds. */
+typedef struct WsLightningStrike {
+  double at;      /* when (the world's clock) */
+  float x, z;     /* where, from the middle of the eye's 4 km square */
+  int strokes;
+  float strength; /* 0 to 1 */
+  bool bolt;      /* D225: a bolt to the ground */
+} WsLightningStrike;
+WS_STATIC_ASSERT(sizeof(WsLightningStrike) == 32, "WsLightningStrike's layout");
+/* The sky's flash now: its light (0: none) and where, from the middle of the eye's 4 km square. */
+typedef struct WsSkyFlash {
+  float light, x, z;
+} WsSkyFlash;
+/* A piece of a bolt: its two ends (world), its half width (metres), how bright. */
+typedef struct WsBoltPiece {
+  float a[3], b[3];
+  float half, bright;
+} WsBoltPiece;
+WS_STATIC_ASSERT(sizeof(WsBoltPiece) == 32, "WsBoltPiece's layout");
+
+/* Slot `s`'s flash (slots of `period` seconds at the storm's strength `storm`, 0 to 1) into `out`: false if it has
+ * none. `by_mass` (D232): a strike in the storm comes from where its gathered cloud is. */
+bool ws_flash_in_slot(int64_t s, double period, float storm, const WsStrikeWorld* world, bool by_mass,
+                      WsSlotFlash* out);
+/* The strikes that start after `from` and by `to` at the weather `weather` (none under 60%) into `out`, at most `max`;
+ * how many. */
+uint32_t ws_lightning_strikes(double from, double to, float weather, const WsStrikeWorld* world, bool by_mass,
+                              WsLightningStrike* out, uint32_t max);
+/* The sky's flash at `seconds` of the world's clock at the weather `weather`. */
+WsSkyFlash ws_sky_flash_at(double seconds, float weather, const WsStrikeWorld* world, bool by_mass);
+/* How bright a flash's bolt is `dt` seconds into it (0: none now). */
+float ws_bolt_light(const WsSlotFlash* f, double dt);
+/* D192: the bolt of a strike `dist` metres off, its foot at `foot` (x, the sea's height, z), its top at the cloud base
+ * `base` (+30 m), into `out` (at most `max`; WS_BOLT_PIECES at the most); how many. */
+uint32_t ws_bolt_shape(uint64_t seed, const float* foot, float base, float dist, WsBoltPiece* out, uint32_t max);
+/* D211: an in-cloud strike's channel crawling under the cloud base from `start`, into `out`; how many. */
+uint32_t ws_crawler_shape(uint64_t seed, const float* start, float dist, WsBoltPiece* out, uint32_t max);
+
 #ifdef __cplusplus
 }
 #endif
