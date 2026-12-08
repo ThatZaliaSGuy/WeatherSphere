@@ -15,8 +15,8 @@
 #   weathersphere_embed_glsl(<target> ...)  the GLSL of shaders/ as a header of raw strings for <target>, written at
 #                        build time (cmake/WeatherSphereGlsl.cmake).
 #   weathersphere_diligent_backend(<target> HOST_INCLUDE <dir>...)  the Diligent backend's passes (backends/diligent:
-#                        sun rays, ground fog, cloud mass) compiled into <target>, a DiligentCore engine's own target
-#                        (cmake/WeatherSphereDiligent.cmake says what it still takes from that engine).
+#                        sun rays, ground fog, cloud mass, fluid) compiled into <target>, a DiligentCore engine's own
+#                        target (cmake/WeatherSphereDiligent.cmake says what it still takes from that engine).
 #
 # Needs cargo (rustup's stable toolchain; rust-version in Cargo.toml) on the build machine. Nothing is downloaded but
 # the crates.io dependencies cargo fetches (Cargo.lock, --locked). cargo runs on every build of the target; it relinks

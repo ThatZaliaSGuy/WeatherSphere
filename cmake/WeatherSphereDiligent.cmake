@@ -9,8 +9,8 @@
 #
 # Adds backends/diligent's sources to <target> (PRIVATE), so they build with <target>'s own flags, definitions and
 # include path, and puts backends/diligent on <target>'s include path, so its files include the passes' headers by
-# name ("sun_rays.h", "ground_fog.h", "cloud_mass.h"). HOST_INCLUDE is put on the backend's sources only, not on the
-# rest of <target>.
+# name ("sun_rays.h", "ground_fog.h", "cloud_mass.h", "fluid.h"). HOST_INCLUDE is put on the backend's sources only,
+# not on the rest of <target>.
 #
 # What the backend still takes from the engine that builds it, until it reaches the engine only through ws::Host
 # (weathersphere/host.h): DiligentCore's headers ("RenderDevice.h", "Texture.h", ...) and libraries; "glsl.h", the
@@ -22,6 +22,8 @@
 #   sun_rays     the sun's rays over the finished view (D279; its block weathersphere/blocks/sun_rays_constants.h)
 #   ground_fog   the ground fog as a 2D fluid round the eye (D231, D267)
 #   cloud_mass   the clouds' mass as particles (D232; weathersphere/blocks/cloud_mass_constants.h)
+#   fluid        the GPU particle fluid (D227): the storm's spinning air and its tracers, the planes' wakes; ported
+#                from threejs-particle-fluids (MIT License)
 
 function(weathersphere_diligent_backend target)
     # (From the function's own folder: it is called from other folders, where this file's variables are not seen.)
@@ -31,7 +33,7 @@ function(weathersphere_diligent_backend target)
     if(A_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "weathersphere_diligent_backend: unknown arguments ${A_UNPARSED_ARGUMENTS}")
     endif()
-    set(_sources "${_dir}/sun_rays.cpp" "${_dir}/ground_fog.cpp" "${_dir}/cloud_mass.cpp")
+    set(_sources "${_dir}/sun_rays.cpp" "${_dir}/ground_fog.cpp" "${_dir}/cloud_mass.cpp" "${_dir}/fluid.cpp")
     target_sources(${target} PRIVATE ${_sources})
     target_include_directories(${target} PRIVATE "${_dir}")
     if(A_HOST_INCLUDE)
