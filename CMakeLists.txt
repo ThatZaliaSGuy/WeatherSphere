@@ -145,6 +145,15 @@ else()
                    "spec/blocks at build time")
 endif()
 
+# ---- the host and extensions (layout plan step 7): ws::Host, what WeatherSphere asks of the engine (a C table and a
+# C++ interface, weathersphere/host.h), and ws::Extension, an engine's own features inside WeatherSphere's passes
+# (weathersphere/extension.h). Header-only, no graphics API's types; the engine's adapter implements the host.
+
+add_library(weathersphere_host INTERFACE)
+add_library(weathersphere::host ALIAS weathersphere_host)
+target_include_directories(weathersphere_host INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(weathersphere_host INTERFACE cxx_std_17)
+
 # ---- the shaders (shaders/: lib/ the functions, vulkan/ BF1943's entries; manifest.txt), embedded at build time
 
 # weathersphere_embed_glsl(<target> ...): a header of the GLSL as raw strings for <target> (cmake/WeatherSphereGlsl.cmake
@@ -165,4 +174,20 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(weathersphere_blocks_c PRIVATE weathersphere::blocks)
     set_property(TARGET weathersphere_blocks_c PROPERTY C_STANDARD 11)
     add_test(NAME blocks_c COMMAND weathersphere_blocks_c)
+    add_executable(weathersphere_host_c tests/host_c.c)
+    target_link_libraries(weathersphere_host_c PRIVATE weathersphere::host)
+    set_property(TARGET weathersphere_host_c PROPERTY C_STANDARD 11)
+    add_test(NAME host_c COMMAND weathersphere_host_c)
+    add_executable(weathersphere_extension_cpp tests/extension_cpp.cpp)
+    target_link_libraries(weathersphere_extension_cpp PRIVATE weathersphere::host weathersphere::blocks)
+    add_test(NAME extension_cpp COMMAND weathersphere_extension_cpp)
+    # The shaders alone: every program of shaders/programs.txt composed from the embedded set with WeatherSphere's own
+    # defaults at every //@ext point (no engine's pieces) and compiled by glslangValidator (tools/ws_glsl.py check).
+    find_program(WS_GLSLANG glslangValidator HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+    if(Python3_Interpreter_FOUND AND WS_GLSLANG)
+        add_test(NAME glsl_alone COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ws_glsl.py" check
+                 --cmake "${CMAKE_COMMAND}" --glslang "${WS_GLSLANG}" --out "${CMAKE_CURRENT_BINARY_DIR}/glsl_alone")
+    else()
+        message(STATUS "WeatherSphere: no Python 3.11 or glslangValidator; the shaders-alone test (glsl_alone) is left out")
+    endif()
 endif()

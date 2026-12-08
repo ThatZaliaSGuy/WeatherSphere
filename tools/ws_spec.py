@@ -38,13 +38,16 @@ The format (TOML, read with Python's tomllib: Python 3.11 or later, nothing else
     same_line = true                 GLSL: declared on the line before's declaration (sharing its comment)
     comment_column = 26              this line's comment column, where it is not the block's
     ext = "sky.common_block.1"       an extension slot: room for a program's own fields (see below)
+    default = "bolt"                 an extension slot's own field when the program puts none there: its name (with
+                                     `doc`), in GLSL, C and Rust
 
 An extension slot keeps a place in the block for fields that are not WeatherSphere's, so the layout stays the same for
 every program. In GLSL it is the line `//@ext <ext> else <default>`: cmake/embed_glsl.cmake puts the program's piece of
-that name there, or the default (the slot as `vec4 <name>[count]`) when it gives none. In C it is the macro
-WS_<FILE>_<NAME> (WS_SKY_CONSTANTS_EXT_1), which a program may define before including the header to its own fields of
-exactly the slot's size (the offsets asserted after it fail otherwise); its default is `float <name>[count][4];`. In
-Rust it is the field `<name>: [[f32; 4]; count]`.
+that name there, or the default when it gives none: the slot's own field (`default`, as `vec4 <default>[count]` with
+its `doc`), or else the slot as `vec4 <name>[count]`. In C it is the macro WS_<FILE>_<NAME> (WS_SKY_CONSTANTS_EXT_1),
+which a program may define before including the header to its own fields of exactly the slot's size (the offsets
+asserted after it fail otherwise); its default is `float <default or name>[count][4];` (`[4]` for one). In Rust it is
+the field `<default or name>`, `[f32; 4]` or `[[f32; 4]; count]`.
 """
 import argparse
 import os
@@ -99,9 +102,14 @@ def load(path):
                 raise SpecError(where + ': same_line with no declaration before it')
             if fields[-1]['type'] != t:
                 raise SpecError(where + ': same_line with a declaration of another type')
-        if f['name'] in names:
-            raise SpecError(where + ': the name is given twice')
-        names.add(f['name'])
+        if f.get('default') and not f.get('ext'):
+            raise SpecError(where + ': a default is only for an extension slot')
+        if f.get('default') and '\n' in f.get('doc', ''):
+            raise SpecError(where + ': an extension slot\'s doc is one line (the default\'s GLSL comment)')
+        for n in [f['name']] + ([f['default']] if f.get('default') else []):
+            if n in names:
+                raise SpecError(where + ': the name %s is given twice' % n)
+            names.add(n)
         for n in (g if isinstance(g, list) else [g]):
             if n in glsl_names:
                 raise SpecError(where + ': the GLSL name %s is given twice' % n)
@@ -136,7 +144,11 @@ def glsl(spec):
     for ln in lines:
         if ln[0] == 'ext':
             f = ln[1]
-            d = '  vec4 %s;' % f['name'] if f['count'] == 1 else '  vec4 %s[%d];' % (f['name'], f['count'])
+            n = f.get('default', f['name'])
+            d = '  vec4 %s;' % n if f['count'] == 1 else '  vec4 %s[%d];' % (n, f['count'])
+            doc = f.get('doc', '') if f.get('default') else ''
+            if comments and doc:
+                d = d.ljust(max(int(f.get('comment_column', col)), len(d) + 2)) + '// ' + doc.split('\n')[0]
             out.append('//@ext %s else %s' % (f['ext'], d))
             continue
         t, decls, doc, c = ln
@@ -183,8 +195,11 @@ def c_header(spec):
           '#ifndef WS_BLOCK_ASSERT', '#ifdef __cplusplus', '#define WS_BLOCK_ASSERT(c, m) static_assert(c, m)', '#else',
           '#define WS_BLOCK_ASSERT(c, m) _Static_assert(c, m)', '#endif', '#endif', '']
     for f in exts:
+        n = f.get('default', f['name'])
+        dims = '[4]' if f.get('default') and f['count'] == 1 else '[%d][4]' % f['count']
+        note = '%d bytes' % f['bytes'] + (': ' + c_comment(f.get('doc', '')) if f.get('default') and f.get('doc') else '')
         o += ['#ifndef ' + macro(spec, f),
-              '#define %s float %s[%d][4];  // (%d bytes)' % (macro(spec, f), f['name'], f['count'], f['bytes']),
+              '#define %s float %s%s;  // (%s)' % (macro(spec, f), n, dims, note),
               '#endif']
     if exts:
         o.append('')
@@ -229,6 +244,10 @@ def rust_zero(f):
     return '[%s; 4]' % z if f['count'] == 1 else '[[%s; 4]; %d]' % (z, f['count'])
 
 
+def rust_name(f):
+    return f.get('default', f['name'])
+
+
 def rust(specs):
     o = ['// ' + LICENCE[0], '// ' + LICENCE[1],
          '// Generated from spec/blocks/*.toml by tools/ws_spec.py: do not edit.', '',
@@ -243,18 +262,21 @@ def rust(specs):
               '#[repr(C)]', '#[derive(Clone, Copy, Debug, PartialEq)]', 'pub struct %s {' % b['rust']]
         for f in s['fields']:
             doc = f.get('doc', '')
-            if f.get('ext'):
+            if f.get('ext') and f.get('default'):
+                doc = ('%s\n\nExtension slot `%s` (%d bytes): this, or a program\'s own fields.'
+                       % (f.get('doc', ''), f['ext'], f['bytes']))
+            elif f.get('ext'):
                 doc = 'Extension slot `%s` (%d bytes): a program\'s own fields, or nothing.' % (f['ext'], f['bytes'])
             g = f['glsl']
             names = ', '.join(g) if isinstance(g, list) else g
             o += rust_doc(doc, '    ')
             if names != f['name'] and not f.get('ext'):
                 o += ['    ///', '    /// GLSL: `%s`.' % names]
-            o.append('    pub %s: %s,' % (f['name'], rust_type(f)))
+            o.append('    pub %s: %s,' % (rust_name(f), rust_type(f)))
         o += ['}', '', 'impl %s {' % b['rust'], '    /// Its size in bytes (std140).',
               '    pub const SIZE: usize = %d;' % b['size'], '', '    /// All zero.',
               '    pub const ZERO: Self = Self {']
-        o += ['        %s: %s,' % (f['name'], rust_zero(f)) for f in s['fields']]
+        o += ['        %s: %s,' % (rust_name(f), rust_zero(f)) for f in s['fields']]
         o += ['    };', '}', '', 'impl Default for %s {' % b['rust'], '    fn default() -> Self {', '        Self::ZERO',
               '    }', '}', '']
     o += ['#[cfg(test)]', 'mod tests {', '    use super::*;', '    use core::mem::{offset_of, size_of};', '']
@@ -262,7 +284,7 @@ def rust(specs):
         r = s['block']['rust']
         o += ['    #[test]', '    fn %s_layout() {' % s['stem'],
               '        assert_eq!(size_of::<%s>(), %d);' % (r, s['block']['size'])]
-        o += ['        assert_eq!(offset_of!(%s, %s), %d);' % (r, f['name'], f['offset']) for f in s['fields']]
+        o += ['        assert_eq!(offset_of!(%s, %s), %d);' % (r, rust_name(f), f['offset']) for f in s['fields']]
         o += ['    }', '']
     o[-1:] = ['}']
     return '\n'.join(o) + '\n'
@@ -305,7 +327,9 @@ def main():
         for s in specs:
             print('%s (%s, %d bytes)' % (s['block']['glsl'], s['stem'], s['block']['size']))
             for f in s['fields']:
-                print('  %6d %6d  %s%s' % (f['offset'], f['bytes'], f['name'], '  (ext %s)' % f['ext'] if f.get('ext') else ''))
+                print('  %6d %6d  %s%s' % (f['offset'], f['bytes'], f['name'],
+                                           '  (ext %s%s)' % (f['ext'], ', default ' + f['default'] if f.get('default') else '')
+                                           if f.get('ext') else ''))
         return 0
     bad = 0
     for path, text in sorted(files.items()):

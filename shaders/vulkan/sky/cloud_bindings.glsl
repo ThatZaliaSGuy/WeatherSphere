@@ -3,7 +3,8 @@
 // vulkan/sky/cloud_bindings.glsl: BF1943 NativeXRenderer sky.cpp's kCloudBindings:
 // the Vulkan entry's part: its bindings, inputs and outputs, or its main.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 
 layout(set = 0, binding = 2) uniform sampler3D shapeTex;

@@ -4,7 +4,8 @@
 // functions only (no bindings, no main); they read the constant block's fields and the textures the
 // entry binds by name.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 
 vec3 stars(vec3 rd) {
@@ -119,7 +120,10 @@ vec3 sky_color(vec3 rd) {
   float sun_cos = dot(rd, normalize(sun_dir.xyz));
   if (phys.x > 0.5) {
     vec3 day_sky = g_phys_day.x >= 0.0 ? g_phys_day : phys_sky(normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)), normalize(sun_dir.xyz));
-//@ext sky.common_rest.1
+//@ext sky.common_rest.1 begin
+    // (Under the weather it greys as the palette does: toward the painted sky, which the palette's grey has made.)
+    sky = mix(mix(day_sky, sky, layers.w * 0.75), sky, night_amount);
+//@ext end
     sky += sun_color.rgb * sun_dir.w * 0.3 * pow(max(sun_cos, 0.0), 400.0) * g_sun_keep;
   } else {
     sky += sun_color.rgb * sun_dir.w * (0.18 * pow(max(sun_cos, 0.0), 8.0) + 0.6 * pow(max(sun_cos, 0.0), 400.0) * g_sun_keep);

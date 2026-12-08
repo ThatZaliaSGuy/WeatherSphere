@@ -3,7 +3,8 @@
 // vulkan/fluid/cloud_body.glsl: BF1943 NativeXRenderer fluid.cpp's kCloudBody (with vulkan/fluid/cloud_body.head.glsl, lib/fluid/cloud.glsl):
 // the Vulkan entry's part: its bindings, inputs and outputs, or its main.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 void main() {
   uvec2 dims = f_cloud_dims.xy;
@@ -52,7 +53,9 @@ void main() {
   float fs = clamp((s.r - (wfbm - 1.0)) / max(2.0 - wfbm, 1e-3), 0.0, 1.0);
   float cover = clamp(f_cloud3.z * (0.6 + wm.r * 0.8), 0.05, 1.0);
   float seed = clamp((fs - (1.0 - cover)) / cover, 0.0, 1.0);
-//@ext fluid.cloud_body.1
+//@ext fluid.cloud_body.1 begin
+  float wall = exp(-pow((r - eye * 1.45) / 0.14, 2.0));   // the eye's wall, where the inflow piles up and rises
+//@ext end
   float reach = 1.0 - smoothstep(0.55, 1.0, r);           // the rain shield
   float ready = f_pattern1.w > 0.5 ? mix(1.0, 0.45 + 1.1 * emit_chance(rel), 0.5) : 1.0;
   float target = strength * reach * clamp(smoothstep(mix(0.08, 0.0, wall), mix(0.55, 0.2, wall), seed) * ready, 0.0, 1.0);

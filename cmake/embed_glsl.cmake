@@ -16,8 +16,12 @@
 #      and including the first empty line. The header never reaches the program's shader.
 #   3. Each extension point, a line "//@ext <name>" from its first column, replaced by the piece of that name from the
 #      INSERTS files, or by nothing when there is none. A line "//@ext <name> else <text>" (an extension slot in a
-#      generated constant block, tools/ws_spec.py) gives the line <text> when there is none. An insert file holds
-#      pieces as
+#      generated constant block, tools/ws_spec.py) gives the line <text> when there is none. A block
+#          //@ext <name> begin
+#          <WeatherSphere's own lines>
+#          //@ext end
+#      is replaced whole by the piece of that name, or keeps its own lines (WeatherSphere's default) when there is
+#      none. An insert file holds pieces as
 #          //@insert <name> [anything]
 #          <the piece's lines, as they are>
 #          //@end
@@ -140,10 +144,28 @@ function(_ws_source path out)
         string(SUBSTRING "${_t}" 7 ${_n} _name)
         set(_ext_line "${_name}")
         string(REGEX REPLACE "[ \t].*$" "" _name "${_name}")
+        if(_name STREQUAL "end")
+            message(FATAL_ERROR "embed_glsl: ${path}: an //@ext end with no //@ext <name> begin before it")
+        endif()
         string(APPEND _o "${_before}")
+        # A block: WeatherSphere's own lines up to "//@ext end", the default when no piece is given.
+        set(_block FALSE)
+        if(_ext_line MATCHES "^[^ \t]+ begin$")
+            set(_block TRUE)
+            set(_body "\n${_next}")
+            string(FIND "${_body}" "\n//@ext end\n" _e)
+            if(_e LESS 0)
+                message(FATAL_ERROR "embed_glsl: ${path}: the block ${_name} has no //@ext end line")
+            endif()
+            string(SUBSTRING "${_body}" 1 ${_e} _default)
+            math(EXPR _after "${_e} + 12")
+            string(SUBSTRING "${_body}" ${_after} -1 _next)
+        endif()
         if(DEFINED _ws_piece_${_name})
             string(APPEND _o "${_ws_piece_${_name}}")
             list(APPEND _used "${_name}")
+        elseif(_block)
+            string(APPEND _o "${_default}")
         elseif(_ext_line MATCHES "^[^ \t]+ else (.*)$")
             string(APPEND _o "${CMAKE_MATCH_1}\n")
         endif()

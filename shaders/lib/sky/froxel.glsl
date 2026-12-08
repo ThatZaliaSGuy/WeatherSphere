@@ -4,7 +4,8 @@
 // functions only (no bindings, no main); they read the constant block's fields and the textures the
 // entry binds by name.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 vec3 FroxelRay(vec2 uv) {  // (as kFogShared's ViewRay: the world at the view depth w is the eye + w * the ray)
   vec3 c = vec3(uv * to_ndc.xy + to_ndc.zw, 1.0);
@@ -43,7 +44,9 @@ vec3 AirHorizon(vec3 rd) {
     float f = acos(clamp(dot(fl, sf), -1.0, 1.0)) / 3.14159265;
     vec3 day = textureLod(skyTableTex, vec2((f * 191.0 + 0.5) / 192.0, 0.5 / 128.0), 0.0).rgb;
     if (any(isnan(day)) || any(isinf(day))) day = painted;
-//@ext sky.froxel_cs.1
+//@ext sky.froxel_cs.1 begin
+    return mix(mix(max(day, vec3(0.0)), painted, layers.w * 0.75), painted, night) + moon;
+//@ext end
   }
   float sc = max(dot(fl, sf), 0.0) * length(normalize(sun_dir.xyz).xz);
   return painted + sun_color.rgb * sun_dir.w * 0.18 * pow(sc, 8.0) + moon;

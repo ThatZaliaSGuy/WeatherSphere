@@ -67,10 +67,32 @@ glslang), moved out of its C++ raw strings (layout plan, step 3):
 into a header of raw strings at build time. Each file's licence header (its first lines, from
 `// SPDX-License-Identifier:` to the first empty line) is dropped there, so it never reaches the program's shaders, and
 the strings are byte for byte what the renderer had before. Lines `//@ext <name>` are extension points: a program
-passes its own pieces for them (`INSERTS`); without them the lines are left out. Battlefield 1943 Reborn fills them
-with lines inside these shaders that are not WeatherSphere's (its Community Night show's colours, the night rooms, the
-Night Ops speed-ups), which stay in the game's own tree until step 7 of the plan makes proper hooks of them. Until
-then the files without the game's pieces are not a complete set of shaders.
+passes its own pieces for them (`INSERTS`). Without one, a lone `//@ext <name>` line is left out, and a block
+`//@ext <name> begin` ... `//@ext end` keeps its lines, WeatherSphere's own default there (a piece replaces the whole
+block). Battlefield 1943 Reborn fills them with lines inside these shaders that are not WeatherSphere's: the Night Ops
+speed-ups and other changes of its own to these shaders (always given), and, behind its `NXR_COMMUNITY_EXTENSIONS`
+switch, its Community Night show and night rooms (layout plan step 7).
+
+The shaders stand alone: `python tools/ws_glsl.py check` (Python 3.11 or later and glslangValidator, from the Vulkan
+SDK) embeds them with no program's pieces, composes every program of `shaders/programs.txt` (the game's sky, sun
+rays, fluid, ground fog and cloud mass programs) and compiles each for Vulkan; `--inserts <file>...` checks a program's
+pieces with them. CMake's standalone build runs it as the `glsl_alone` test.
+
+## Host and extensions
+
+`include/weathersphere/host.h` (CMake: link `weathersphere::host`) is what WeatherSphere's renderer side asks of the
+engine it draws in: its clocks, the camera, the sea's height, its depth and scene textures (opaque handles, which only
+the engine's adapter turns back into textures), logging, the player's settings and environment switches, GPU timing
+sections. It is a C table of function pointers (`WsHostC`) and a C++ interface (`ws::Host`, with `ws::HostFromC`
+over the table), with no graphics API's types; the engine implements it once (Battlefield 1943 Reborn's is
+native-x-renderer's `src/weathersphere_host.cpp`, over Diligent).
+
+`include/weathersphere/extension.h` is `ws::Extension`: an engine's own feature drawn inside WeatherSphere's passes,
+kept out of WeatherSphere. An extension fills its constant slots (the blocks' `ext` fields), gives its GLSL pieces
+(build time, `INSERTS`, and `Glsl(point)` for code composed at run time), fills its part of a block at the fill points
+(`Fill`), answers the passes' few questions (`Bolt`, `SeaGrey`, `WantsPass`) and makes any passes of its own through
+the host. The engine registers its extensions with `ws::Extensions()`. Extensions are not WeatherSphere's code and
+keep their own authors' licences.
 
 ## Constant blocks
 

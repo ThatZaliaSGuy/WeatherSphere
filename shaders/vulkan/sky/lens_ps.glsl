@@ -3,7 +3,8 @@
 // vulkan/sky/lens_ps.glsl: BF1943 NativeXRenderer sky.cpp's kLensPS (with vulkan/sky/lens_ps.head.glsl, lib/sky/lens.glsl):
 // the Vulkan entry's part: its bindings, inputs and outputs, or its main.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 void main() {
   vec2 px = gl_FragCoord.xy;
@@ -15,9 +16,9 @@ void main() {
   vec2 mid = (px - 0.5 * view.xy) / view.y;
   float clear = smoothstep(0.24, 0.46, length(mid * vec2(0.7, 1.0)));
   float sights = smoothstep(0.045, 0.1, length(mid));
-//@ext sky.lens_ps.1
-  if (clear > 0.0) a = Beads(q, 13.0, t, amount, 3600.0), b = Beads(q + 3.7, 27.0, t * 1.3, amount, 4680.0);
-//@ext sky.lens_ps.2
+//@ext sky.lens_ps.1 begin
+  vec3 a = Beads(q, 13.0, t, amount, 3600.0), b = Beads(q + 3.7, 27.0, t * 1.3, amount, 4680.0), r = Runners(q, t, amount);
+//@ext end
   // D195: in a vehicle (ssr.y) the drops are on its glass (the user, 18 Nov 2026: "For the planes, the camera droplet
   // effect should be on the first-person cockpit glass"): where what is seen is more than about 2 m off, not on the
   // cockpit's frame and instruments nearer than that (its glass writes no depth).

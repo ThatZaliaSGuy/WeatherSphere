@@ -3,7 +3,8 @@
 // vulkan/sky/wet_ps.glsl: BF1943 NativeXRenderer sky.cpp's kWetPS (with vulkan/sky/wet_ps.head.glsl, lib/sky/wet.glsl):
 // the Vulkan entry's part: its bindings, inputs and outputs, or its main.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 void main() {
   vec2 px = gl_FragCoord.xy;
@@ -100,5 +101,7 @@ void main() {
   vec3 surface = c.rgb * darker * (1.0 - 0.18 * shadow);
   surface = mix(surface, c.rgb * mix(darker, vec3(1.0), 0.35) + vec3(0.06), trail * 0.7);
   vec3 wet = mix(surface, drop, m);
-//@ext sky.wet_ps.1
+//@ext sky.wet_ps.1 begin
+  out_color = vec4(mix(c.rgb, wet, show), c.a);
+//@ext end
 }

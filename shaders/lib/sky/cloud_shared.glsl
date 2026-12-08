@@ -4,7 +4,8 @@
 // functions only (no bindings, no main); they read the constant block's fields and the textures the
 // entry binds by name.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 
 const float PI = 3.14159265;
@@ -331,7 +332,9 @@ float cloud_density(vec3 p, vec3 cam, bool cheap) {
       float turret = textureLod(shapeTex, vec3(wp.x + flow_a.x, local_base * 0.5, wp.y + flow_a.y) / 2200.0, 1.0).r;
       local_thick *= mix(1.0, mix(0.6, 1.08, smoothstep(0.25, 0.8, turret)), storm_type);
     }
-//@ext sky.cloud_shared.4
+//@ext sky.cloud_shared.4 begin
+  float h = (alt - local_base) / local_thick;
+//@ext end
 #ifndef OLD_RAIN_BASE
     // D293: which columns rain. How wet the air is here: the rain's state (rain_cloud.x) or the storm's strength here,
     // whichever is more (the storm's edge a drizzle, its body, where it rains on the ground from 0.55, heavy rain). Where it is wet, the deepest columns rain
@@ -399,7 +402,10 @@ float cloud_density(vec3 p, vec3 cam, bool cheap) {
       base = remap(base, (1.0 - mid) * (0.26 + 0.5 * smoothstep(0.08, 0.6, h)), 1.0, 0.0, 1.0);
     }
 #endif
-//@ext sky.cloud_shared.8
+//@ext sky.cloud_shared.8 begin
+    float dome = smoothstep(0.0, 0.05, h) * sqrt(max(1.0 - pow(h, 1.7), 0.0)) * mix(1.0, 0.8, smoothstep(0.55, 1.0, h));
+    base *= mix(height_gradient(h, local_type), dome, lay);
+//@ext end
     float c = remap(base, 1.0 - cover, 1.0, 0.0, 1.0);
     c = clamp(c * (1.0 + 0.3 * lay), 0.0, 1.0);
     // (D268: the storm's fill, below, wants the detail too, wherever it fills.)

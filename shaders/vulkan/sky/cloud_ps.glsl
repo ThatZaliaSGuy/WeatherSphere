@@ -3,7 +3,8 @@
 // vulkan/sky/cloud_ps.glsl: BF1943 NativeXRenderer sky.cpp's kCloudPS (with lib/sky/cloud.glsl):
 // the Vulkan entry's part: its bindings, inputs and outputs, or its main.
 // Lines "//@ext <name>" are extension points: the program's own pieces go there when it embeds the file
-// (cmake/embed_glsl.cmake); with none given they are left out.
+// (cmake/embed_glsl.cmake). With none given, a lone line is left out and a "//@ext <name> begin" ... "//@ext end"
+// block keeps its lines, WeatherSphere's own (a piece for the point takes the whole block's place).
 
 void main() {
   // The layer is marched at its own scale (Beachhead's), the eye and the distances taken into it: in the world it is
@@ -77,10 +78,11 @@ void main() {
     out_where = vec4(0.0);
     return;
   }
-//@ext sky.cloud_ps.1
-      out_color = vec4(0.0, 0.0, 0.0, 1.0);
-      out_where = vec4(0.0);
-//@ext sky.cloud_ps.2
+//@ext sky.cloud_ps.1 begin
+  // The texel this fragment marches and its place in the view (0 to 1).
+  ivec2 texel = ivec2(gl_FragCoord.xy);
+  vec2 uv = v_uv;
+//@ext end
   // D291: the sky-light cube's clouds (Sky::DrawSkyCubeClouds, sky_cube.x): each texel a direction of one of the cube's
   // faces (its place in the faces laid side by side), marched from the eye as the view's are, more coarsely (fewer
   // steps, two steps toward the light and the shadow map beyond), each texel's start in its step fixed, not moved
@@ -98,10 +100,6 @@ void main() {
   float len_low = t1 - t0;
   if (len_low < 1.0) return;
 //@ext sky.cloud_ps.3
-      vec2 ndc = uv * to_ndc.xy + to_ndc.zw;
-      vec3 c = vec3(ndc, 1.0);
-      vec3 r = vec3(dot(inv0.xyz, c), dot(inv1.xyz, c), dot(inv2.xyz, c));
-//@ext sky.cloud_ps.4
   // Long grazing paths get more steps.
   int n = clamp(int(len_low / 150.0), steps, steps * 3);
 #ifndef SKY_CUBE_STEPS
@@ -287,9 +285,14 @@ void main() {
 #if !defined(OLD_CLOUDS) && !defined(OLD_LOOK) && !defined(OLD_LIGHT)
       // (D273: the blue-grey of a dense core on its shade only; the sun's own light on it stays the sun's colour: the
       // tint over both greyed the lit sides of the thick clouds, the very ones that should be brightest.)
-//@ext sky.cloud_ps.5
+//@ext sky.cloud_ps.5 begin
+      light = sun_part * mix(vec3(1.0), vec3(1.0, 0.97, 0.91), 0.8 * (1.0 - dn)) +
+              (light - sun_part) * mix(vec3(1.0), mix(vec3(1.0, 0.97, 0.91), vec3(0.6, 0.66, 0.76), dn), 0.8);
+//@ext end
 #else
-//@ext sky.cloud_ps.6
+//@ext sky.cloud_ps.6 begin
+      light *= mix(vec3(1.0), mix(vec3(1.0, 0.97, 0.91), vec3(0.6, 0.66, 0.76), dn), 0.8);
+//@ext end
 #endif
       // D223: the storm's clouds dark, nearly black, blue-grey (the user, 19 Nov 2026: "Storm clouds should look dark,
       // almost black/blue/grey"): where the storm is strong (its strength there, 0.35 to 0.85), the denser the darker,
@@ -299,7 +302,9 @@ void main() {
       // (D234: dark under and inside, where the deck hides the sun; its sunlit top white, as a hurricane is from above:
       // darkened through its whole depth it was a grey disc sunk in the white cloud round it, run st_form1.)
       dark *= smoothstep(15.0, 150.0, od);
-//@ext sky.cloud_ps.7
+//@ext sky.cloud_ps.7 begin
+      vec3 keep = mix(vec3(1.0), vec3(0.2, 0.235, 0.3), dark * 0.85);
+//@ext end
 #ifndef OLD_RAIN_BASE
       // D293 (the user, 3 Dec 2026: "Storm/rain clouds should also have darker/blacker shading on their lower portions
       // to make them distinct from higher and other clouds that aren't stormy"): a raining column (cloud_density: the
@@ -324,7 +329,9 @@ void main() {
         // cut into a rounded box, run stypeb1. The cloud's own density now shapes it: its billows lit, its thin parts
         // less.)
         float glow = 14.0 / (1.0 + r2 / (900.0 * 900.0)) + 20.0 * exp(-r2 / (520.0 * 520.0));
-//@ext sky.cloud_ps.8
+//@ext sky.cloud_ps.8 begin
+        light += vec3(0.64, 0.7, 1.0) * flash.w * glow * (0.25 + 1.1 * dn);
+//@ext end
       }
       float a = exp(-d * extinction * ray_step);
       float w = trans * (1.0 - a);

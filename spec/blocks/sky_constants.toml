@@ -138,10 +138,13 @@ name = "ssr"
 doc = "D190: x the sea's reflection of the renderer's own (0 off, 1 on); y the wind, 0 to 1"
 
 # An extension slot (1 vec4): its place in the block is kept for a program's own fields, which are not
-# WeatherSphere's (Battlefield 1943 Reborn fills it from its own tree; see tools/ws_spec.py).
+# WeatherSphere's (Battlefield 1943 Reborn fills it from its own tree; see tools/ws_spec.py). Without them, WeatherSphere's
+# own field: the bolt (D192). Its w carries the passes' flags, the program's (the fog pass's fog_off, the clouds' 8 and 16).
 [[field]]
 name = "ext_1"
 ext = "sky.common_block.1"
+default = "bolt"
+doc = "D192: x how many of the bolt's pieces (0: none); y its light now; z pixels a metre makes at 1 m"
 
 [[field]]
 name = "bolt_box"

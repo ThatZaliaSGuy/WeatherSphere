@@ -22,7 +22,7 @@
 #endif
 
 #ifndef WS_SKY_CONSTANTS_EXT_1
-#define WS_SKY_CONSTANTS_EXT_1 float ext_1[1][4];  // (16 bytes)
+#define WS_SKY_CONSTANTS_EXT_1 float bolt[4];  // (16 bytes: D192: x how many of the bolt's pieces (0: none); y its light now; z pixels a metre makes at 1 m)
 #endif
 #ifndef WS_SKY_CONSTANTS_EXT_2
 #define WS_SKY_CONSTANTS_EXT_2 float ext_2[194][4];  // (3104 bytes)

@@ -27,7 +27,7 @@ layout(std140, set = 0, binding = 0) uniform SkyConstants {
   vec4 cover_m[9];           // the rain's cover: three cascades' transforms from the world, three rows each
   vec4 rain;                 // x how far the rain leans (the tangent); y 1 with a cover map; the lens: z how many of the rain's drops, w of a splash's (view.z and view.w: how strongly each shows)
   vec4 ssr;                  // D190: x the sea's reflection of the renderer's own (0 off, 1 on); y the wind, 0 to 1
-//@ext sky.common_block.1 else   vec4 ext_1;
+//@ext sky.common_block.1 else   vec4 bolt;                 // D192: x how many of the bolt's pieces (0: none); y its light now; z pixels a metre makes at 1 m
   vec4 bolt_box;             // the view's pixels it may show in (x0, y0, x1, y1)
   vec4 bolt_seg[144];        // each piece: its ends in the view's pixels (ax, ay, bx, by); their distances along the view, its half width (m), how bright
   vec4 gale;                 // D194: x the storm's mist, 0 to 1 (the ground fog filled in, low on the ground under what is seen)

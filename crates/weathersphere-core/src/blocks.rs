@@ -130,8 +130,10 @@ pub struct SkyConstants {
     pub rain: [f32; 4],
     /// D190: x the sea's reflection of the renderer's own (0 off, 1 on); y the wind, 0 to 1
     pub ssr: [f32; 4],
-    /// Extension slot `sky.common_block.1` (16 bytes): a program's own fields, or nothing.
-    pub ext_1: [f32; 4],
+    /// D192: x how many of the bolt's pieces (0: none); y its light now; z pixels a metre makes at 1 m
+    ///
+    /// Extension slot `sky.common_block.1` (16 bytes): this, or a program's own fields.
+    pub bolt: [f32; 4],
     /// the view's pixels it may show in (x0, y0, x1, y1)
     pub bolt_box: [f32; 4],
     /// each piece: its ends in the view's pixels (ax, ay, bx, by); their distances along the view, its half width (m), how bright
@@ -283,7 +285,7 @@ impl SkyConstants {
         cover_m: [[0.0; 4]; 9],
         rain: [0.0; 4],
         ssr: [0.0; 4],
-        ext_1: [0.0; 4],
+        bolt: [0.0; 4],
         bolt_box: [0.0; 4],
         bolt_seg: [[0.0; 4]; 144],
         gale: [0.0; 4],
@@ -446,7 +448,7 @@ mod tests {
         assert_eq!(offset_of!(SkyConstants, cover_m), 416);
         assert_eq!(offset_of!(SkyConstants, rain), 560);
         assert_eq!(offset_of!(SkyConstants, ssr), 576);
-        assert_eq!(offset_of!(SkyConstants, ext_1), 592);
+        assert_eq!(offset_of!(SkyConstants, bolt), 592);
         assert_eq!(offset_of!(SkyConstants, bolt_box), 608);
         assert_eq!(offset_of!(SkyConstants, bolt_seg), 624);
         assert_eq!(offset_of!(SkyConstants, gale), 2928);
