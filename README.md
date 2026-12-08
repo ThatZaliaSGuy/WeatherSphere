@@ -14,9 +14,10 @@ Engine-agnostic by design:
   entries. See "Shaders" below.
 - `backends/` - one per engine (Diligent first; Godot next).
 
-- `cpp/port` - for now, the C++ form of the game port's weather logic (the sound mix, the weather state's sync
-  encoding, the buffeting's stick nudge), as Battlefield 1943 Reborn uses it; the layout plan's step 5 ports it to the
-  Rust core and removes it.
+- `cpp/port` - a thin C++ face over the core for Battlefield 1943 Reborn's port (the sound mix, the weather state's
+  sync encoding, the buffeting's stick nudge as C++ types and functions): the work is the core's
+  (`crates/weathersphere-core/src/mix.rs`, `codec.rs`, `buffet.rs`); these files only convert and call
+  `weathersphere.h`.
 
 First used in Battlefield 1943 Reborn and Project Beachhead. Being set up: see the layout plan for the steps.
 
@@ -26,10 +27,18 @@ Rust (rustup's stable toolchain) for the core: `cargo test` and `cargo clippy --
 
 C and C++ programs built with CMake take this folder with `add_subdirectory` and link `weathersphere::ffi` (the core's C
 interface: `crates/weathersphere-ffi/include/weathersphere.h`; CMake runs `cargo build --release --locked` for it, its
-target folder under the build folder) and, for now, `weathersphere::port` (`cpp/port`, included as `"port/<name>.h"`).
+target folder under the build folder) or `weathersphere::port` (`cpp/port`, included as `"port/<name>.h"`, the C++ face
+that brings `weathersphere::ffi` with it).
 The build machine needs cargo; nothing else is downloaded but the crates.io dependencies cargo fetches. See
 `CMakeLists.txt` for the C runtime (Windows), cross targets and the system libraries; as the top-level project it also
-builds and runs a small C program over the C interface (`ctest`).
+builds and runs small C and C++ programs over the C interface and the C++ face (`ctest`).
+
+The sound mix, the sync encoding and the buffeting were C++ until the layout plan's step 5. The Rust gives the same
+results bit for bit (every sample as a float, every wire byte both ways, every stick), checked by an old-against-new
+harness over millions of inputs, NaN, infinities and malformed messages included. To keep that so: the floating-point
+operations stay in the C++'s order, with no fused multiply-adds (Rust never fuses; the C++ was built with clang's
+precise model for x86-64 with SSE4.1 and no FMA); `crates/weathersphere-core/src/cpp.rs` gives the C++ library's
+`min`, `max`, `clamp`, `lround` and x86's conversions where Rust's own differ for NaN, -0 or values out of range.
 
 ## Shaders
 

@@ -4,13 +4,24 @@
 //! WeatherSphere's engine-agnostic core: the weather state and what is derived from it. Standard library and serde
 //! only: no engine, no GPU API, no globals.
 //!
-//! For now (the layout plan's step 2) this holds only the state and one derived quantity, enough to prove the build
-//! and the C interface in each game. The sync encoding, the sound mix and the buffeting come over from `cpp/port` in
-//! step 5; the renderer's CPU maths in step 6.
+//! Its modules:
+//! - [`mix`]: the weather's sound mix (rain, wind, thunder placed round four speakers, muffling, the turn down while
+//!   the game is loud), what each loop and strike plays, and the storm's aim;
+//! - [`codec`]: the weather state's wire encoding for the sync between a match's host and the players' games;
+//! - [`buffet`]: rough air in cloud on a pad's sticks;
+//! - [`blocks`]: the renderer's constant blocks (generated from `spec/blocks`).
+//!
+//! `mix`, `codec` and `buffet` were the game port's C++ (`cpp/port`) until the layout plan's step 5, and give the same
+//! samples, bytes and sticks bit for bit (an old-against-new harness over millions of inputs); the renderer's CPU
+//! maths follow in step 6.
 
 use serde::{Deserialize, Serialize};
 
 pub mod blocks;
+pub mod buffet;
+pub mod codec;
+mod cpp;
+pub mod mix;
 
 /// The core's version (the crate's, from Cargo.toml).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -2,8 +2,9 @@
 // WeatherSphere - Copyright (c) 2026 Bryan J. Amrein (ZALIAS™). See LICENSE-MIT, LICENSE-APACHE and NOTICE.
 //
 // Rough air in cloud on a pad's sticks (the buffeting): a vehicle's sticks nudged as the bumps come while it is inside
-// a cloud. Plain C++17, standard library only. The caller reads the pad and the cloud's density at the eye, calls
-// BuffetSticks, and writes the sticks back.
+// a cloud. The caller reads the pad and the cloud's density at the eye, calls BuffetSticks, and writes the sticks back.
+// A thin C++ face over WeatherSphere's Rust core (crates/weathersphere-core/src/buffet.rs; C: ws_buffet_sticks in
+// weathersphere.h): link weathersphere::port, which brings weathersphere::ffi.
 #pragma once
 
 #include <cstdint>

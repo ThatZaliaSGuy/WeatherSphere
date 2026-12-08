@@ -11,6 +11,21 @@
 #ifndef WEATHERSPHERE_H
 #define WEATHERSPHERE_H
 
+#include <stddef.h>
+#include <stdint.h>
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
+
+/* The structs' sizes, checked where the compiler can (C11 and C++11); Rust's tests check the same numbers. */
+#if defined(__cplusplus)
+#define WS_STATIC_ASSERT(c, m) static_assert(c, m)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define WS_STATIC_ASSERT(c, m) _Static_assert(c, m)
+#else
+#define WS_STATIC_ASSERT(c, m)
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -33,6 +48,270 @@ WsWeatherState ws_weather_state_default(void);
 
 /* The wind's speed in m/s: 1 calm to 20 a gale; a setting not finite counts as calm. A null state: the default's. */
 float ws_wind_speed_ms(const WsWeatherState* state);
+
+/* ==== The weather's sound mix (crates/weathersphere-core/src/mix.rs) ====
+ * Rain in three strengths cross-faded with the weather, the wind with its wind, a far rumble under a storm, and each
+ * lightning strike's thunder after the time its sound takes to come (343 m/s), placed round four corner speakers by
+ * its bearing; the rain and the wind muffled under cover; the whole turned down for a moment while the game is loud.
+ * The caller owns the decoded sounds, the threads and the locking: it decodes each file to floats and calls
+ * ws_mix_resample (and ws_mix_make_loop for a loop), asks ws_mix_loop_targets ten times a second for what each loop
+ * should play and ws_mix_strike_shot for each lightning strike, and on its sound thread calls ws_mix for each block of
+ * up to WS_BLOCK samples, adding the result into its 5.1 output. */
+
+#define WS_MIX_RATE 48000 /* the mix's sample rate */
+/* The sounds, by the files' names (ws_mix_sound_file): the loops first, then one per strike. */
+#define WS_RAIN_SOFT 0
+#define WS_RAIN_MEDIUM 1
+#define WS_RAIN_STORM 2
+#define WS_WIND_HURRICANE 3
+#define WS_WIND_TORNADO 4
+#define WS_THUNDER_DISTANT 5
+#define WS_STRIKE_CLOSE 6
+#define WS_STRIKE_DISTANT 7
+#define WS_STRIKE_CLOUDS 8
+#define WS_SOUND_COUNT 9
+#define WS_LOOPS 6
+/* A block's 5.1 channels (front left, front right, centre, LFE, back left, back right): the mix uses the corners. */
+#define WS_FL 0
+#define WS_FR 1
+#define WS_BL 4
+#define WS_BR 5
+#define WS_BLOCK 256 /* the most samples mixed at once */
+
+/* A decoded sound: `len` interleaved 16-bit stereo samples at 48 kHz (`lr` may be null when `len` is 0). */
+typedef struct WsWave {
+  const int16_t* lr;
+  size_t len;
+} WsWave;
+
+typedef struct WsLoop {
+  float gain;          /* now (moved toward `target` a little each sample) */
+  float target;        /* what the weather asks for */
+  size_t at;           /* its place, frames */
+  double silent_since; /* the caller's (-1: not silent) */
+  float low[2];        /* its muffling's low pass */
+} WsLoop;
+
+/* A strike's thunder, playing or waiting. */
+typedef struct WsShot {
+  int32_t sound;
+  int64_t wait; /* frames before it starts (the thunder's way to the listener) */
+  size_t at;
+  float gain;
+  bool placed;  /* where the sky flashed (x, z, world metres) is known: panned by where the listener faces */
+  float x, z;
+  bool begun;
+  float pan[4]; /* its gains now in the front left, front right, back left and back right speakers */
+  float cut;    /* its low pass now */
+  float low[2];
+} WsShot;
+
+/* The mix's state between blocks (its shots are the caller's). The caller sets volume_target (0 to 1), shelter_target
+ * (1 under cover, 0 in the open), master (its master volume) and each loop's target; ws_mix moves the rest. */
+typedef struct WsMixerState {
+  WsLoop loops[WS_LOOPS];
+  float volume, volume_target;
+  float shelter, shelter_target;
+  float duck_db, usual_db, game_power, duck_hold; /* the game's loud moments (dB; usual -200: none yet) */
+  float bed_power, bed_db, master;                /* the rain and the wind's loudness; the master volume */
+  float last_duck, last_duck_shot;                /* the last block's turn down */
+  float duck_most, duck_game;                     /* the most it was turned down since the caller reset it */
+} WsMixerState;
+
+/* The listener: where it is and faces (world metres; y up), when known. */
+typedef struct WsListener {
+  bool known;
+  float eye[3], right[3], forward[3];
+} WsListener;
+
+/* What the weather asks of each loop. */
+typedef struct WsLoopInputs {
+  bool playing;       /* in a round (else every loop silent) */
+  float weather;      /* 0 fair to 1 a storm */
+  float storm;        /* the storm's strength, 0 to 1 */
+  float wind;         /* the match's wind, 0 to 1 */
+  float cloud_height; /* the cloud base over the water, metres */
+  bool eye_height_known;
+  float eye_height;   /* the listener's height over the water, metres */
+  bool rain_here_known;
+  float rain_here;    /* the rain where the listener is, 0 to 1 */
+  bool wind_here_known;
+  float wind_here;    /* the wind where the listener is, as a share of the match's */
+} WsLoopInputs;
+
+/* A lightning strike's thunder: its shot, how far (metres, at least 150) and the way from the listener to it. */
+typedef struct WsStrikeSound {
+  WsShot shot;
+  float distance;
+  float dx, dz;
+} WsStrikeSound;
+
+WS_STATIC_ASSERT(sizeof(WsLoop) == 32, "WsLoop's layout");
+WS_STATIC_ASSERT(sizeof(WsShot) == 72, "WsShot's layout");
+WS_STATIC_ASSERT(sizeof(WsMixerState) == 256, "WsMixerState's layout");
+WS_STATIC_ASSERT(sizeof(WsListener) == 40, "WsListener's layout");
+WS_STATIC_ASSERT(sizeof(WsLoopInputs) == 44, "WsLoopInputs' layout");
+WS_STATIC_ASSERT(sizeof(WsStrikeSound) == 88, "WsStrikeSound's layout");
+
+/* Sound `sound`'s file name ("Rain_soft.mp3", ...): a static string; null for a number that is not a sound. */
+const char* ws_mix_sound_file(int32_t sound);
+/* The defaults (a silent mix; a shot of gain 1; no weather, cloud base 250 m). */
+WsMixerState ws_mixer_state_default(void);
+WsShot ws_shot_default(void);
+WsLoopInputs ws_loop_inputs_default(void);
+
+/* Resampling a decoded file's interleaved stereo floats at its own `rate` to 48 kHz 16 bit (linear: rain and wind are
+ * noise): ws_mix_resampled_frames gives the frames it makes (0 for a rate not positive), ws_mix_resample writes them
+ * (`out` should hold 2 * ws_mix_resampled_frames(len / 2, rate) samples; `lr` at least two frames). */
+size_t ws_mix_resampled_frames(size_t frames, int32_t rate);
+void ws_mix_resample(const float* lr, size_t len, int32_t rate, int16_t* out, size_t out_len);
+/* A loop's end faded into its start (equal power, over two seconds or a tenth of it): returns the samples kept (the
+ * caller cuts the rest); under 64 frames of fade, `len` and nothing changed. */
+size_t ws_mix_make_loop(int16_t* lr, size_t len);
+/* A bearing's gains (radians from the listener's facing, to the right positive) in the four corner speakers (front
+ * left, front right, back left, back right), equal power, the speakers at -30, 30, -110 and 110 degrees. */
+void ws_mix_quad_pan(float bearing, float g[4]);
+/* Smoothstep from a to b. */
+float ws_mix_smooth(float a, float b, float x);
+
+/* One block: the loops at their gains and the strikes due, mixed into `add` (zeroed first; only WS_FL, WS_FR, WS_BL
+ * and WS_BR written), each sample ready to add into the caller's 5.1 at the same place. `shots`: `*shot_count` of
+ * them; those done, or whose sound is not decoded, are dropped, the rest moved to the front in order and
+ * `*shot_count` set to how many. `waves`: WS_SOUND_COUNT pointers, null for a sound not decoded. `view` null: the
+ * listener not known. `game_db`: the game's own loudness in its block (dB, RMS), before its master volume. Returns
+ * the samples mixed (n, at most WS_BLOCK); 0 and nothing touched for a null `m`, `waves` or `add`. */
+int32_t ws_mix(WsMixerState* m, WsShot* shots, size_t* shot_count, const WsWave* const* waves, const WsListener* view,
+               float game_db, int32_t n, float add[][WS_BLOCK]);
+/* A block's mix as a stereo device hears it (the 5.1 folded: the front, the back at 0.707, scaled by 0.586), 16 bit:
+ * `n` frames written to `lr` (2 samples a frame, at most `lr_len`). Returns the samples written. */
+size_t ws_mix_fold_to_stereo(const float add[][WS_BLOCK], int32_t n, int16_t* lr, size_t lr_len);
+/* Interleaved 16-bit stereo at 48 kHz written as a WAV file at `path` (UTF-8): false when it could not be written. */
+bool ws_mix_write_wav(const char* path, const int16_t* lr, size_t len);
+
+/* What the weather asks of each loop (WS_LOOPS gains, 0 to 1, before the volume) into `want`: rain from 55% of the
+ * weather, full at 95%, quiet above the cloud base; the wind with the wind; the far rumble under a storm. */
+void ws_mix_loop_targets(const WsLoopInputs* in, float want[WS_LOOPS]);
+/* A lightning strike's thunder: `x`, `z` its offset from the middle of the 4 km square round the listener (as the sky
+ * lights it); `bolt` a bolt to the ground (else a flash in the clouds); `strength` 0 to 1. With the listener known,
+ * placed where the sky flashed; without (or `view` null), unplaced and taken from the square's middle. */
+WsStrikeSound ws_mix_strike_shot(float x, float z, bool bolt, float strength, const WsListener* view);
+/* The level's middle and reach (the hurricane's aim and size): `count` capture points (x, z pairs), their middle and
+ * their farthest from it plus 300 m. False (outputs untouched) when there are none. */
+bool ws_mix_map_area(const double* xz, size_t count, float* x, float* z, float* reach);
+/* The places two or more of `count` players (x, z pairs) stand within 120 m of each other (the strikes' targets):
+ * each group's middle rounded to 50 m, the groups in order. Returns how many (never more than count / 2) and writes
+ * the first `capacity` (x, z pairs) to `groups`. */
+size_t ws_mix_player_groups(const float* xz, size_t count, float* groups, size_t capacity);
+
+/* ==== The weather state's wire encoding (crates/weathersphere-core/src/codec.rs) ====
+ * For the sync between a match's host and every player's game; big endian; each part added later stands last, so a
+ * peer from before it sends and reads none. The caller owns the sockets and the framing it shares with other
+ * messages: an ask is "BF43WRLD", version 1, flags (1: a change follows), the caller's own fields, then for a change
+ * ws_encode_change's bytes; an answer is "BF43WRLR", version 1, flags (ws_answer_flags, with the caller's own bits),
+ * then ws_encode_answer_body's bytes. */
+
+#define WS_CHANGE_BYTES 47      /* what ws_encode_change writes */
+#define WS_ANSWER_BODY_BYTES 70 /* what ws_encode_answer_body writes */
+
+/* What a match's host keeps, and what an admin sets. */
+typedef struct WsWeatherSettings {
+  bool day_night;          /* the light, the shadows and the sky follow the clock */
+  float hour;              /* the time of day, 0 to 24 */
+  float day_minutes;       /* minutes a whole day and night take; 0: the time stands still */
+  float cloud_cover;       /* 0 to 1 */
+  float cloud_rate;        /* how fast the clouds form and change, 0 to 1 */
+  float weather;           /* 0 fair to 1 a storm */
+  float fog;               /* the distance fog, 0 to 1 */
+  float ground_fog;        /* the ground fog, 0 to 1 */
+  float ground_fog_height; /* the surface fog's depth, metres */
+  float ground_fog_sparse; /* how sparse its patches are, 0 everywhere to 1 a few */
+  float wind;              /* 0 calm to 1 a gale */
+  float cloud_height;      /* the cloud base over the sea, metres */
+  bool dynamic_storm;      /* the host builds a storm over the match and eases it */
+  int32_t storm_type;      /* 0 a thunderstorm, 1 a hurricane */
+} WsWeatherSettings;
+
+/* An answer, decoded. Fields an older host does not send keep their defaults. */
+typedef struct WsWorldAnswer {
+  uint8_t flags;           /* the flags byte as sent */
+  WsWeatherSettings now;   /* as it is now */
+  bool weather_told;       /* the host says whether the weather system is on */
+  bool weather_system;     /* and it is (true when not told) */
+  double cloud_seconds, cloud_evolve; /* the clouds' clocks */
+  int32_t tickets;         /* each team's tickets at a round's start; 0: the level's own */
+  int32_t time_limit;      /* minutes a round lasts; 0: none */
+  float time_left;         /* seconds left in the round; -1: no limit or no round running */
+} WsWorldAnswer;
+
+/* A change asked for, as the host reads it. */
+typedef struct WsHostChange {
+  int32_t day_night;
+  double hour, minutes, cover, rate, weather, fog, ground_fog, wind;
+  double cloud_height;          /* clamped to 100 to 1500 when sent */
+  bool storm;
+  int32_t storm_type;           /* clamped to 0 or 1 when sent */
+  double fog_height, fog_sparse; /* clamped to 0.2 to 5 and 0 to 1 when sent */
+} WsHostChange;
+
+/* The world as the host keeps it, for an answer. */
+typedef struct WsHostWorld {
+  double hour, day_minutes, cover, rate, weather, fog, ground_fog, wind;
+  double seconds, evolve; /* the clouds' clocks */
+  double cloud_height, ground_fog_height, ground_fog_sparse;
+  bool storm;
+  int32_t storm_type;
+  int32_t tickets, time_limit;
+  float seconds_left;
+} WsHostWorld;
+
+WS_STATIC_ASSERT(sizeof(WsWeatherSettings) == 56, "WsWeatherSettings' layout");
+WS_STATIC_ASSERT(sizeof(WsWorldAnswer) == 96, "WsWorldAnswer's layout");
+WS_STATIC_ASSERT(sizeof(WsHostChange) == 104, "WsHostChange's layout");
+WS_STATIC_ASSERT(sizeof(WsHostWorld) == 128, "WsHostWorld's layout");
+
+/* The defaults (a fair afternoon; an answer's time left -1; a change's cloud base 250 m, fog 0.5 m and 0.7). */
+WsWeatherSettings ws_weather_settings_default(void);
+WsWorldAnswer ws_world_answer_default(void);
+WsHostChange ws_host_change_default(void);
+WsHostWorld ws_host_world_default(void);
+
+/* Big endian floats and doubles; a value read that is not finite is taken as 0. */
+void ws_put_f32(float v, uint8_t out[4]);
+void ws_put_f64(double v, uint8_t out[8]);
+float ws_get_f32(const uint8_t p[4]);
+double ws_get_f64(const uint8_t p[8]);
+
+/* A player's game: a change's fields (WS_CHANGE_BYTES of them) written to `out`, to append to an ask; returns the
+ * bytes written. */
+size_t ws_encode_change(const WsWeatherSettings* s, uint8_t out[WS_CHANGE_BYTES]);
+/* A player's game: an answer (the whole message, `n` bytes) decoded: false (and `out` untouched) when it is not a
+ * world answer this understands. */
+bool ws_decode_world_answer(const uint8_t* buf, int32_t n, WsWorldAnswer* out);
+
+/* A match's host: a change asked for, read from `data` (`len` bytes) at `at` (just after the day and night byte's
+ * place): returns where reading stopped (SIZE_MAX once it ran past the end). Fields the asker did not send keep the
+ * values `c` came with. */
+size_t ws_decode_change(const uint8_t* data, size_t len, size_t at, WsHostChange* c);
+/* A match's host: the answer's flag bits this module owns: 1 day and night, 32 the weather system on, 64 told. */
+uint8_t ws_answer_flags(bool day_night, bool weather_system);
+/* A match's host: everything after the answer's flags byte (WS_ANSWER_BODY_BYTES) written to `out`; returns the bytes
+ * written. */
+size_t ws_encode_answer_body(const WsHostWorld* w, uint8_t out[WS_ANSWER_BODY_BYTES]);
+
+/* ==== Rough air in cloud on a pad's sticks (crates/weathersphere-core/src/buffet.rs) ==== */
+
+/* A pad's two sticks, as XInput gives them (-32768 to 32767). */
+typedef struct WsSticks {
+  int16_t lx, ly; /* the left stick */
+  int16_t rx, ry; /* the right stick */
+} WsSticks;
+WS_STATIC_ASSERT(sizeof(WsSticks) == 8, "WsSticks' layout");
+
+/* The sticks with the buffeting added. `t`: seconds on a steady clock (any start); `rough`: how rough the air is, 0
+ * to 1 (the cloud's density at the eye); at 0.02 or less the sticks come back as they are. The left stick: a slow
+ * wander of up to a tenth of its travel and, every second or two, a bump of up to a third of it. The right stick: the
+ * same kind at its own pace; on a stick at rest the nudge starts from the edge of a game's dead zone (0.265). */
+WsSticks ws_buffet_sticks(WsSticks sticks, double t, float rough);
 
 #ifdef __cplusplus
 }

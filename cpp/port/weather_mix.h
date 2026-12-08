@@ -4,7 +4,8 @@
 // The weather's sound mix: rain in three strengths cross-faded with the weather, the wind with its wind, a far rumble
 // under a storm, and each lightning strike's thunder after the time its sound takes to come (343 m/s), placed round
 // four corner speakers by its bearing; the rain and the wind muffled under cover; the whole turned down for a moment
-// while the game is loud. Plain C++17, standard library only.
+// while the game is loud. A thin C++ face over WeatherSphere's Rust core (crates/weathersphere-core/src/mix.rs; C: the
+// ws_mix* functions in weathersphere.h): link weathersphere::port, which brings weathersphere::ffi.
 //
 // The caller (the game's adapter) owns the decoded sounds, the threads and the locking: it decodes each file to
 // floats and calls Resample (and MakeLoop for a loop), asks LoopTargets ten times a second for what each loop should
@@ -111,7 +112,7 @@ int Mix(MixerState& m, const Wave* const waves[kSoundCount], const Listener& vie
 // A block's mix as a stereo device hears it (the 5.1 folded: the front, the back at 0.707, scaled by 0.586), 16 bit,
 // appended to `lr`.
 void FoldToStereo(const float out[6][kBlock], int n, std::vector<int16_t>& lr);
-// Interleaved 16 bit stereo at kRate written as a WAV file (false: it could not be opened).
+// Interleaved 16 bit stereo at kRate written as a WAV file at `path` (UTF-8; false: it could not be written).
 bool WriteWav(const std::string& path, const std::vector<int16_t>& lr);
 
 // What the weather asks of each loop (0 to 1, before the volume).
