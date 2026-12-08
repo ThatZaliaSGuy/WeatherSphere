@@ -11,9 +11,12 @@
 #                        weathersphere::ffi, which does the work.
 #   weathersphere::blocks the renderer's constant blocks as C structs (include/weathersphere/blocks/<name>.h, generated
 #                        from spec/blocks by tools/ws_spec.py), included as "weathersphere/blocks/<name>.h".
-# and one function:
+# and two functions:
 #   weathersphere_embed_glsl(<target> ...)  the GLSL of shaders/ as a header of raw strings for <target>, written at
 #                        build time (cmake/WeatherSphereGlsl.cmake).
+#   weathersphere_diligent_backend(<target> HOST_INCLUDE <dir>...)  the Diligent backend's passes (backends/diligent:
+#                        sun rays, ground fog, cloud mass) compiled into <target>, a DiligentCore engine's own target
+#                        (cmake/WeatherSphereDiligent.cmake says what it still takes from that engine).
 #
 # Needs cargo (rustup's stable toolchain; rust-version in Cargo.toml) on the build machine. Nothing is downloaded but
 # the crates.io dependencies cargo fetches (Cargo.lock, --locked). cargo runs on every build of the target; it relinks
@@ -159,6 +162,10 @@ target_compile_features(weathersphere_host INTERFACE cxx_std_17)
 # weathersphere_embed_glsl(<target> ...): a header of the GLSL as raw strings for <target> (cmake/WeatherSphereGlsl.cmake
 # says how; the licence headers never reach the program's shaders).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WeatherSphereGlsl.cmake")
+
+# ---- the Diligent backend (backends/diligent, layout plan step 8): its passes are compiled into the engine's target
+# (weathersphere_diligent_backend), not built here: they need DiligentCore and the engine's few headers.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WeatherSphereDiligent.cmake")
 
 # ---- standalone: C and C++ programs over the C interface, the port's C++ face and the generated blocks (ctest)
 
