@@ -76,12 +76,19 @@ void main() {
   // in a hosted match the hands are drawn in other ways and are not told from the weapon (runs mrg3 and mrg4).
   float warm = smoothstep(1.1, 1.28, c.r / max(c.g, 1e-3)) * smoothstep(1.02, 1.14, c.g / max(c.b, 1e-3));
   m *= 1.0 - warm, shadow *= 1.0 - warm, trail *= 1.0 - warm;
-  float darker = 1.0 - 0.22 * min(count * 2.0, 1.0);
+  // D315: darker by OpenPBR's coat darkening, the film of water a coat on the surface (lib/sky/wet_darkening.glsl):
+  // by the surface's own colour, per channel (a dark or a strongly coloured surface loses more of its weaker
+  // channels, so it deepens in colour). It was 22% darker everywhere; a mid grey paint now loses about as much.
+#ifdef OLD_WET_DARK
+  vec3 darker = vec3(1.0 - 0.22 * min(count * 2.0, 1.0));
+#else
+  vec3 darker = WetKeepEncoded(c.rgb, min(count * 2.0, 1.0));
+#endif
   // A drop as glass ("Make the droplets and the wetness almost glass-like", 14 Nov 2026): clear, so what is under it
   // shows drawn in and turned over, hardly darkened; the light gathers in a bright crescent on the far side; a sharp
   // glint and a soft reflection of the sky on the near side; a thin bright line along the near edge and only a
   // faint dark one along the far; a little shadow beside it.
-  vec3 through = textureLod(srcTex, (px - n * m * 8.0 * scale) / view.xy, 0.0).rgb * mix(darker, 1.0, 0.5);
+  vec3 through = textureLod(srcTex, (px - n * m * 8.0 * scale) / view.xy, 0.0).rgb * mix(darker, vec3(1.0), 0.5);
   float toward = clamp(-(n.x + n.y) * 0.7, 0.0, 1.0);
   float glint = smoothstep(0.34, 0.05, length(n + vec2(0.4, 0.4))) * m;
   float sky = smoothstep(0.25, -0.7, n.y + n.x * 0.5) * m;
@@ -91,7 +98,7 @@ void main() {
               vec3(0.8) * rim * toward * 0.35 + vec3(1.0) * glint;
   // The wet surface: darker, and where water has run a slightly brighter, clearer line.
   vec3 surface = c.rgb * darker * (1.0 - 0.18 * shadow);
-  surface = mix(surface, c.rgb * mix(darker, 1.0, 0.35) + vec3(0.06), trail * 0.7);
+  surface = mix(surface, c.rgb * mix(darker, vec3(1.0), 0.35) + vec3(0.06), trail * 0.7);
   vec3 wet = mix(surface, drop, m);
 //@ext sky.wet_ps.1
 }

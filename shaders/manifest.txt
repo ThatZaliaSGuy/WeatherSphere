@@ -20,7 +20,7 @@ sky kCloudShadowRead vulkan/sky/cloud_shadow_read.glsl lib/sky/cloud_shadow_read
 sky kFogTerrain lib/sky/fog_terrain.glsl
 sky kTerrainRead lib/sky/terrain_read.glsl
 sky kWindRead vulkan/sky/wind_read.glsl lib/sky/wind_read.glsl
-sky kFogPS vulkan/sky/fog_ps.head.glsl lib/sky/fog.glsl vulkan/sky/fog_ps.glsl
+sky kFogPS vulkan/sky/fog_ps.head.glsl lib/sky/fog.glsl lib/sky/wet_darkening.glsl vulkan/sky/fog_ps.glsl
 sky kFroxelCS vulkan/sky/froxel_cs.head.glsl lib/sky/froxel.glsl vulkan/sky/froxel_cs.glsl
 sky kCloudLightBindings vulkan/sky/cloud_light_bindings.glsl
 sky kCloudLightCS vulkan/sky/cloud_light_cs.glsl
@@ -30,7 +30,7 @@ sky kWindMapBindings vulkan/sky/wind_map_bindings.glsl
 sky kWindMapCS vulkan/sky/wind_map_cs.glsl
 sky kSeaPS vulkan/sky/sea_ps.glsl
 sky kLensPS vulkan/sky/lens_ps.head.glsl lib/sky/lens.glsl vulkan/sky/lens_ps.glsl
-sky kWetPS vulkan/sky/wet_ps.head.glsl lib/sky/wet.glsl vulkan/sky/wet_ps.glsl
+sky kWetPS vulkan/sky/wet_ps.head.glsl lib/sky/wet.glsl lib/sky/wet_darkening.glsl vulkan/sky/wet_ps.glsl
 storm kGlsl lib/sky/storm.glsl
 sun_rays kVS vulkan/sun_rays/vs.glsl
 sun_rays kConstants vulkan/version.glsl vulkan/blocks/sun_rays_constants.glsl vulkan/sun_rays/constants.glsl

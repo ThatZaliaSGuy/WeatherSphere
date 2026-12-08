@@ -582,6 +582,8 @@ void main() {
   // one in the picture (the ground there, and whether a drop has just landed on it).
   vec3 rain_light = vec3(0.0);
   float wet = 1.0, streaks = 0.0;
+  vec3 wet_tint = vec3(0.0);  // (D315: what each colour channel of the wet look is off its brightness's: below)
+  float wet_e = -1.0;  // (D315: the ground's reflectance as found, for WET_ALBEDO_VIEW)
   float open_here = -1.0;  // (D298: whether what is seen is in the open, once looked up: -1 not yet)
   // D305: the streaks' and the flakes' fall from the clocks Sky::PrecipClocks sums (and the wind at the eye it follows);
   // false: as before (NXR_SKY_DEFINES=OLD_PRECIP_FALL, NXR_PRECIP_FALL_AB's off turns).
@@ -899,6 +901,9 @@ void main() {
 #ifndef WET_DARK
 #define WET_DARK 0.18
 #endif
+#ifndef WET_LIGHT
+#define WET_LIGHT 2.0
+#endif
   if (rain_map_on && !nothing && seen > 1.2) {
     float inside;
     vec2 rm = RainMapAt(P.xz, inside);
@@ -914,7 +919,32 @@ void main() {
     float soaked = water ? rm.r : (rain_map_b.z >= 0.0 ? clamp(rain_map_b.z, 0.0, 1.0) : rm.g);
     if (soaked > 0.002) {
       if (open_here < 0.0) open_here = facing.y < -0.5 ? 0.0 : 1.0 - Covered(P + vec3(0.0, 0.3, 0.0));
+#ifdef OLD_WET_DARK
       wet = 1.0 - (water ? 0.12 : WET_DARK) * soaked * open_here;
+#else
+      // D315: the ground by OpenPBR's coat darkening, the film of water a coat on it (lib/sky/wet_darkening.glsl): by
+      // its own reflectance, per colour channel, in place of WET_DARK's one number. Its reflectance is the scene's
+      // colour over the light that falls here, the sky's and the sun's as the snow is lit (SnowLight: one look at the
+      // game's shadow map) times WET_LIGHT, held to 0.03 to 0.85 where that light is not the game's (dusk, a lamp).
+      // WET_LIGHT: the game lights its world brighter than our sky's own measure (as SNOW_SCENE found for the snow):
+      // without it Wake Island's sunlit sand came out at 0.6 to over 1 (NXR_SKY_DEFINES=WET_ALBEDO_VIEW, run
+      // d315_view), with 2 at 0.3 to 0.5, about what such sand is. Soaked sand (about 0.4) keeps some 65% of its
+      // light, dark earth 55%, and the weaker channels go first, so it deepens in colour. The sea as before.
+      if (water) {
+        wet = 1.0 - 0.12 * soaked * open_here;
+      } else {
+        vec3 here = texelFetch(sceneTex, ivec2(gl_FragCoord.xy), 0).rgb;
+        if (any(isnan(here)) || any(isinf(here))) here = vec3(0.0);
+        float hc = ShadowCoverHeight(P + facing * 0.3);
+        vec3 white = SnowLight(facing, hc > 0.9 && hc < 1e8 ? 0.0 : 1.0) / SNOW_ALBEDO * WET_LIGHT;
+        const vec3 kL = vec3(0.2126, 0.7152, 0.0722);
+        vec3 e = clamp(here / max(dot(white, kL), 1e-4), vec3(0.03), vec3(0.85));
+        wet_e = dot(here, kL) / max(dot(white, kL), 1e-4);
+        vec3 wet_rgb = mix(vec3(1.0), WetKeep(e), soaked * open_here);
+        wet = dot(wet_rgb, kL);
+        wet_tint = wet_rgb - wet;
+      }
+#endif
     }
   }
   // D302: the snow lying on what the view holds (the weather model's "snow cover from snowfall and melting"): the rain
@@ -1042,6 +1072,7 @@ void main() {
           }
           if (!any(isnan(under)) && !any(isinf(under))) snow_rgb = max(snow_rgb, under * 1.25 * clamp(sun_color.w, 0.0, 1.0));
           wet = mix(wet, 1.0, snow_c);
+          wet_tint *= 1.0 - snow_c;
         }
       }
     }
@@ -1524,6 +1555,23 @@ void main() {
   if (snow_c > 0.0) {
     out_color.rgb += snow_rgb * snow_c * out_color.a;
     out_color.a *= 1.0 - snow_c;
+  }
+  // D315: the wet look per colour channel. What is drawn keeps out_color.a of the scene, one number for all three
+  // channels, wet (the brightness's darkening) among its factors; each channel's own darkening is wet + wet_tint, so
+  // the difference is added here: the scene times what was kept over wet, times wet_tint.
+#ifdef WET_ALBEDO_VIEW
+  // (A developer's: the reflectance found for wet ground in bands: blue under 0.1, cyan to 0.2, green to 0.35, yellow
+  // to 0.6, red to 1, magenta over; the rest as it is.)
+  if (wet_e >= 0.0) {
+    vec3 band = wet_e < 0.1 ? vec3(0, 0, 1) : wet_e < 0.2 ? vec3(0, 1, 1) : wet_e < 0.35 ? vec3(0, 1, 0)
+              : wet_e < 0.6 ? vec3(1, 1, 0) : wet_e < 1.0 ? vec3(1, 0, 0) : vec3(1, 0, 1);
+    out_color = vec4(band * 0.5, 0.0);
+    return;
+  }
+#endif
+  if (any(notEqual(wet_tint, vec3(0.0)))) {
+    vec3 here = texelFetch(sceneTex, ivec2(gl_FragCoord.xy), 0).rgb;
+    if (!any(isnan(here)) && !any(isinf(here))) out_color.rgb += here * wet_tint * (out_color.a / max(wet, 1e-3));
   }
   // D301: the fog's glow (the upgrade list's ninth step, "fog glow"; the user's weather model: derived from the fog in
   // the view, with an override). Of the light the fog takes off what lies behind it (1 - shows: the distance fog, the
